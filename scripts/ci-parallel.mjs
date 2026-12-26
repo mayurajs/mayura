@@ -4,9 +4,21 @@ import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { affectedPlan } from './ci-affected.mjs';
 
 /** Only fixed command plans may reach the Windows pnpm shim. */
-export function plan(args) {
+export function plan(args, seed = process.env.MAYURA_AFFECTED) {
+  if (args.length === 1 && ['affected', 'services'].includes(args[0])) {
+    const { tests, services } = affectedPlan(seed);
+    if (args[0] === 'services') {
+      if (!services.length) throw new Error('Expected affected integration tests.');
+      return [[['--timeout-minutes', '30', '--', 'pnpm', 'test:integration', '--reporter=verbose', ...services]]];
+    }
+    return [
+      [['--timeout-minutes', '40', '--', 'pnpm', 'test', ...tests]],
+      [['--timeout-minutes', '35', '--', 'pnpm', 'test:bundle', '--affected', seed]],
+    ];
+  }
   if (args.length === 1 && args[0] === 'consumers') {
     return [['test:consumer', 'test:consumer:optional', 'test:consumer:storage'], ['test:templates']]
       .map(stream => stream.map(command => ['--', 'pnpm', command]));
@@ -17,7 +29,7 @@ export function plan(args) {
       [['--timeout-minutes', '35', '--', 'pnpm', 'test:bundle', '--shard', args[0]]],
     ];
   }
-  throw new Error('Expected consumers, 1/2 or 2/2.');
+  throw new Error('Expected consumers, affected, services, 1/2 or 2/2.');
 }
 
 function execute(args) {
@@ -55,4 +67,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(line);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- ' + line + '\n');
   });
+  // Starter builds write into the checkout. Run them only after both read-only streams finish.
+  if (process.argv[2] === 'affected') {
+    for (const starter of affectedPlan(process.env.MAYURA_AFFECTED).starters) {
+      await execute(['--', 'pnpm', 'test:starters', '--only', starter]);
+    }
+  }
 }
