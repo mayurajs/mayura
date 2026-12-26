@@ -97,8 +97,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [22.23.2, 24.14.1]
     runs-on: ${{ matrix.os }}
-    # Unit and bundle qualification run in independent shards, so this lane only
-    # covers source types, consumers, examples, generated projects and archives.
+    # Templates and consumers use isolated scratch directories. Starters write
+    # into the workspace, so keep them separate from other packaging checks.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -108,9 +108,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node scripts/ci-step.mjs -- pnpm typecheck
-      - run: node scripts/ci-step.mjs -- pnpm test:consumer
-      - run: node scripts/ci-step.mjs -- pnpm test:consumer:optional
-      - run: node scripts/ci-step.mjs -- pnpm test:consumer:storage
+      - name: Offline consumers and templates
+        run: node scripts/ci-parallel.mjs consumers
       - run: node scripts/ci-step.mjs -- pnpm example
       - run: node scripts/ci-step.mjs -- node examples/agent-orchestration.mjs
       - run: node scripts/ci-step.mjs -- node examples/workflow-composition.mjs
@@ -127,11 +126,10 @@ jobs:
       - run: node scripts/ci-step.mjs -- node examples/workflow-graph-discovery.mjs
       - run: node scripts/ci-step.mjs -- node examples/workflow-graph-coordinator.mjs
       - run: node scripts/ci-step.mjs -- node examples/durable-budgets.mjs
-      - run: node scripts/ci-step.mjs -- pnpm test:templates
       - run: node scripts/ci-step.mjs -- pnpm test:starters
       - run: node scripts/ci-step.mjs -- pnpm release:artifacts
   tests:
-    name: Tests (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.shard }}/2)
+    name: Tests and bundle (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.shard }}/2)
     needs: scope
     if: needs.scope.outputs.scope == 'full'
     strategy:
@@ -150,30 +148,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node scripts/ci-step.mjs -- pnpm build
-      # Keep both existing Vitest projects: locally runnable integration files
-      # previously exercised by `pnpm test` must not disappear from OS coverage.
-      - run: node scripts/ci-step.mjs --timeout-minutes 40 -- pnpm test --shard=${{ matrix.shard }}/2
-  bundle:
-    needs: scope
-    if: needs.scope.outputs.scope == 'full'
-    name: Bundle (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.shard }}/2)
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [22.23.2, 24.14.1]
-        shard: [1, 2]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-workspace
-        with:
-          node-version: ${{ matrix.node }}
-      - run: node scripts/ci-step.mjs -- pnpm build
-      - run: node scripts/ci-step.mjs --timeout-minutes 35 -- pnpm test:bundle --shard ${{ matrix.shard }}/2
+      # Both Vitest projects and the matching offline bundle partition must pass.
+      - name: Vitest and offline bundle
+        run: node scripts/ci-parallel.mjs ${{ matrix.shard }}/2
   postgres:
     needs: scope
     if: needs.scope.outputs.scope == 'full'
@@ -350,7 +327,7 @@ jobs:
   qualification:
     name: Qualification gate
     if: ${{ always() }}
-    needs: [scope, website, checks, consumers, tests, bundle, postgres, runtimes, container]
+    needs: [scope, website, checks, consumers, tests, postgres, runtimes, container]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

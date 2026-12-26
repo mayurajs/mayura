@@ -140,7 +140,7 @@ export const FULL_QUALIFICATION_JOBS = Object.freeze([
   ...ciNodeVersions.flatMap(node => ciShards.map(shard => `postgres (${node}, ${shard})`)),
   ...ciPlatforms.flatMap(os => ciNodeVersions.flatMap(node => [
     `consumers (${os}, ${node})`,
-    ...ciShards.flatMap(shard => [`Tests (${os}, ${node}, ${shard}/2)`, `Bundle (${os}, ${node}, ${shard}/2)`]),
+    ...ciShards.map(shard => `Tests and bundle (${os}, ${node}, ${shard}/2)`),
   ])),
 ]);
 
@@ -158,6 +158,17 @@ function matchesMainQualification(run, sourceCommit) {
 
 function hasFullQualification(jobs) {
   if (!Array.isArray(jobs)) return false;
+  // The two combined lanes must include a successful parallel step. A skipped
+  // step can otherwise leave the enclosing Actions job green.
+  for (const job of jobs) {
+    if (typeof job?.name !== 'string') return false;
+    const step = job.name.startsWith('Tests and bundle (') ? 'Vitest and offline bundle'
+      : job.name.startsWith('consumers (') ? 'Offline consumers and templates' : undefined;
+    if (!step) continue;
+    if (!Array.isArray(job.steps)) return false;
+    const matching = job.steps.filter(item => item?.name === step);
+    if (matching.length !== 1 || matching[0].conclusion !== 'success') return false;
+  }
   const results = new Map(jobs.map(job => [job?.name, job?.conclusion]));
   return results.size === jobs.length && FULL_QUALIFICATION_JOBS.every(name => results.get(name) === 'success')
     && jobs.every(job => job?.conclusion === 'success' || (job?.name === 'Website checks' && job.conclusion === 'skipped'));

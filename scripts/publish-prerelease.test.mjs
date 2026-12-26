@@ -47,7 +47,10 @@ test('a manual prerelease requires exact-main qualification and every framework 
     workflowRef: 'mayurajs/mayura/.github/workflows/release.yml@refs/heads/main' };
   const run = { name: 'Mayura qualification', path: '.github/workflows/ci.yml', event: 'push', head_branch: 'main', head_sha: sourceCommit,
     head_repository: { full_name: 'mayurajs/mayura' }, status: 'completed', conclusion: 'success' };
-  const jobs = FULL_QUALIFICATION_JOBS.map(name => ({ name, conclusion: 'success' }));
+  const jobs = FULL_QUALIFICATION_JOBS.map(name => ({ name, conclusion: 'success',
+    steps: name.startsWith('Tests and bundle (') ? [{ name: 'Vitest and offline bundle', conclusion: 'success' }]
+      : name.startsWith('consumers (') ? [{ name: 'Offline consumers and templates', conclusion: 'success' }] : [],
+  }));
   assert.doesNotThrow(() => assertPublishContext(context, run, jobs, { sha: sourceCommit }));
   assert.doesNotThrow(() => assertPublishContext(context, { ...run, event: 'workflow_dispatch' }, jobs, { sha: sourceCommit }));
   assert.throws(() => assertPublishContext({ ...context, ref: 'refs/heads/other' }, run, jobs, { sha: sourceCommit }));

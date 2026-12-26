@@ -19,6 +19,9 @@ const args = process.argv.slice(2);
 const coreOnly = args.length === 1 && args[0] === '--core-only';
 const shard = bundleShard(coreOnly ? [] : args);
 const started = performance.now();
+// Leave room for the two Vitest workers sharing this runner. This only bounds the
+// native TypeScript compiler's parallelism, preserving all strict type checks.
+const compilerOptions = { timeout: 300_000, env: process.env.GITHUB_ACTIONS === 'true' ? { GOMAXPROCS: '2' } : {} };
 
 const artifacts = join(workspace, '.artifacts'); await mkdir(artifacts, { recursive: true });
 const output = await workDirectory(join(artifacts, 'bundle-check-')); const tarballs = join(output, 'tarballs'); await mkdir(tarballs);
@@ -105,7 +108,7 @@ if (shard.index === 1) {
     strict: true, noUncheckedIndexedAccess: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ['node'], jsx: 'react-jsx' },
     include: ['consumer.ts', 'rag-acceptance.mts'] }, null, 2));
   await copyFile(join(workspace, 'scripts', 'rag-acceptance', 'consumer.mts'), join(full, 'rag-acceptance.mts'));
-  await run([join(full, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(full, 'tsconfig.json'), '--pretty', 'false'], full, { timeout: 300_000 });
+  await run([join(full, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(full, 'tsconfig.json'), '--pretty', 'false'], full, compilerOptions);
   const rag = await run(['--experimental-strip-types', '--test', 'rag-acceptance.mts'], full, { timeout: 180_000 });
   process.stdout.write(rag.stdout);
 }
@@ -183,7 +186,7 @@ export function Consumer() {
   await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', lib: ['ES2023', 'DOM', 'DOM.Iterable'],
     strict: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ['node'],
     ...(ui ? { jsx: 'react-jsx', noUncheckedIndexedAccess: true } : {}) }, include: [consumer] }, null, 2));
-  await run([join(directory, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(directory, 'tsconfig.json'), '--pretty', 'false'], directory, { timeout: 300_000 });
+  await run([join(directory, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(directory, 'tsconfig.json'), '--pretty', 'false'], directory, compilerOptions);
   extensionResults[name] = exported;
   if (ui) standaloneUi = await checkStandaloneUi(packer, output);
   extensionMs[name] = Math.round(performance.now() - extensionStarted);
