@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { assertQualification, QUALIFICATION_LANES } from './ci-qualification.mjs';
 
 const results = ({ scope = 'full', website = 'false', websiteDocs = 'false' } = {}) => ({
@@ -36,6 +37,24 @@ test('the gate covers every qualification job group in the workflow', () => {
   assert.match(gate, /if: \$\{\{ always\(\) \}\}/u);
   const dependencies = gate.match(/needs: \[([^\]]+)\]/u)[1].split(',').map(lane => lane.trim());
   assert.deepEqual(dependencies.sort(), expected);
+});
+
+test('targeted and full runs retain the security commands, archive verification and service checks', () => {
+  const { jobs } = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const commands = (job, condition) => jobs[job].steps.filter(step => step.if === condition).map(step => step.run);
+  for (const command of ['node scripts/secret-scan.mjs', 'pnpm audit:production', 'node scripts/sbom.mjs',
+    'pnpm typecheck', 'pnpm api:report', 'pnpm docs:check']) {
+    assert(commands('checks').includes('node scripts/ci-step.mjs -- ' + command), command);
+  }
+  const affected = "needs.scope.outputs.scope == 'affected'";
+  assert(commands('checks', affected).includes('node scripts/ci-step.mjs -- pnpm release:artifacts'));
+  assert(commands('consumers').includes('node scripts/ci-step.mjs -- pnpm release:artifacts'));
+  assert(commands('postgres', affected).includes('node scripts/ci-parallel.mjs services'));
+  assert(commands('postgres', "needs.scope.outputs.scope == 'full'").includes(
+    'node scripts/ci-step.mjs --timeout-minutes 30 -- pnpm test:integration --reporter=verbose --shard=${{ matrix.shard }}/2'));
+  assert(commands('postgres', 'matrix.shard == 1').includes('node scripts/ci-step.mjs -- pnpm test:consumer:storage'));
+  assert.equal(jobs.tests.env.MAYURA_AFFECTED, '${{ needs.scope.outputs.affected }}');
+  assert.equal(jobs.postgres.steps.find(step => step.if === affected).env.MAYURA_AFFECTED, jobs.tests.env.MAYURA_AFFECTED);
 });
 
 test('full qualification requires every framework lane and any triggered website checks', () => {
