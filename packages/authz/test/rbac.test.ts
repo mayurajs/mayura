@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthorizationAuditEvent, Authorizer } from '@mayura/core';
 import { createRbacAuthorizer, createRbacPolicy, type RbacPolicyOptions, type RbacRule } from '../src/index.js';
 const subject = { principalId: 'alice', projectId: 'shop' }; const resource = { kind: 'thread' as const, id: 'chat', scope: subject, ownerId: 'alice' };
-const owners: Authorizer[] = []; afterEach(() => owners.splice(0).forEach(owner => owner.close()));
+const owners: Authorizer[] = [];
+afterEach(() => {
+  owners.splice(0).forEach(owner => owner.close());
+  vi.useRealTimers();
+});
 const rule = (id: string, effect: RbacRule['effect'] = 'allow', resourceId = '*'): RbacRule => ({ id, effect, actions: ['read'], resource: { kind: 'thread', id: resourceId } });
 function policy(): RbacPolicyOptions { return { version: 'v1', roles: [{ id: 'reader', rules: [rule('read-threads')] },
   { id: 'restricted', inherits: ['reader'], rules: [rule('deny-secret', 'deny', 'secret')] }], bindings: [{ subject, roles: ['restricted'] }] }; }
@@ -61,11 +65,24 @@ describe('scoped role-based access control', () => {
   });
 });
 
-it('forwards bounded audit settings and receipts through the RBAC authorizer', async () => {
+it.each([
+  { delayMs: 19, delivered: 1, timedOut: 0 },
+  { delayMs: 20, delivered: 0, timedOut: 1 },
+])('forwards the 20ms RBAC audit deadline for a $delayMs ms delivery', async ({ delayMs, delivered, timedOut }) => {
+  // A busy runner can pause between the sink and its acknowledgement. Control
+  // both the timer and the wall clock used to classify late acknowledgements.
+  vi.useFakeTimers();
   const events: AuthorizationAuditEvent[] = [];
   const owner = createRbacAuthorizer({ policy: policy(), permissions: { allow: ['authz:evaluate', 'authz:audit'] },
-    audit: { sink: event => { events.push(event); }, maxConcurrent: 1, timeoutMs: 20 } }); owners.push(owner);
-  await owner.authorize(subject, 'read', { ...resource, id: 'secret' }); await owner.flushAudit();
+    audit: { maxConcurrent: 1, timeoutMs: 20, sink: async event => {
+      events.push(event);
+      await new Promise<void>(resolve => setTimeout(resolve, delayMs));
+    } } });
+  owners.push(owner);
+  await owner.authorize(subject, 'read', { ...resource, id: 'secret' });
+  const drain = owner.flushAudit();
+  await vi.advanceTimersByTimeAsync(delayMs);
+  await drain;
   expect(events[0]?.decision).toMatchObject({ effect: 'deny', ruleId: 'deny-secret' });
-  expect(owner.auditSnapshot()).toMatchObject({ produced: 1, delivered: 1 });
+  expect(owner.auditSnapshot()).toMatchObject({ produced: 1, delivered, timedOut, inFlight: 0 });
 });
