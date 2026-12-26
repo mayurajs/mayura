@@ -93,7 +93,10 @@ const publishContext = { event: 'workflow_dispatch', ref: 'refs/heads/main', sha
 const mainQualification = { id: 12, name: 'Mayura qualification', path: '.github/workflows/ci.yml', event: 'push',
   head_branch: 'main', head_sha: sourceCommit, head_repository: { full_name: 'mayurajs/mayura' },
   status: 'completed', conclusion: 'success' };
-const fullJobs = FULL_QUALIFICATION_JOBS.map(name => ({ name, conclusion: 'success' }));
+const fullJobs = FULL_QUALIFICATION_JOBS.map(name => ({ name, conclusion: 'success',
+  steps: name.startsWith('Tests and bundle (') ? [{ name: 'Vitest and offline bundle', conclusion: 'success' }]
+    : name.startsWith('consumers (') ? [{ name: 'Offline consumers and templates', conclusion: 'success' }] : [],
+}));
 const scopeJob = { name: 'Change scope', conclusion: 'success' };
 const websiteJob = { name: 'Website checks', conclusion: 'success' };
 const websiteOnlyJobs = [scopeJob, websiteJob, { name: 'Qualification gate', conclusion: 'success' }];
@@ -117,6 +120,11 @@ test('release qualification names match every framework job and matrix member in
       }) ?? `${id} (${Object.values(row).join(', ')})`);
   });
   assert.deepEqual(actual.sort(), [...FULL_QUALIFICATION_JOBS].sort());
+  for (const [id, name, args] of [['tests', 'Vitest and offline bundle', '${{ matrix.shard }}/2'],
+    ['consumers', 'Offline consumers and templates', 'consumers']]) {
+    assert.equal(jobs[id].strategy['fail-fast'], false);
+    assert.deepEqual(jobs[id].steps.filter(step => step.name === name), [{ name, run: 'node scripts/ci-parallel.mjs ' + args }]);
+  }
 });
 
 test('publishing requires the full exact-main matrix on a push or manual qualification', () => {
@@ -125,7 +133,7 @@ test('publishing requires the full exact-main matrix on a push or manual qualifi
   const jobs = [...fullJobs, scopeJob, { ...websiteJob, conclusion: 'skipped' }];
   const invoke = (c = context, r = run, j = jobs, main = { sha: sourceCommit }) => assertPublishContext(c, r, j, main, ['workflow_dispatch', 'workflow_run']);
   invoke(); invoke(publishContext, { ...run, event: 'workflow_dispatch' });
-  invoke(context, run, fullJobs); // Historical full qualification before the website lane existed.
+  invoke(context, run, fullJobs);
   invoke(context, run, [...fullJobs, scopeJob, websiteJob]);
   assert.throws(() => invoke({ ...context, event: 'pull_request' }));
   assert.throws(() => invoke({ ...context, ref: 'refs/heads/dev' }));
@@ -142,6 +150,18 @@ test('publishing requires the full exact-main matrix on a push or manual qualifi
   assert.throws(() => invoke(context, run, [...jobs, jobs[0]]), /full framework qualification/u);
   assert.throws(() => invoke(context, run, websiteOnlyJobs), /full framework qualification/u);
   assert.throws(() => invoke(context, run, [...fullJobs, { ...websiteJob, conclusion: 'failure' }]));
+});
+
+test('green jobs with a skipped, missing, duplicate or failed combined step never qualify a release', () => {
+  const invoke = jobs => assertPublishContext(publishContext, mainQualification, jobs, { sha: sourceCommit });
+  const combined = fullJobs.filter(job => job.steps.length);
+  assert.equal(combined.length, 18);
+  for (const job of combined) {
+    const [step] = job.steps;
+    for (const steps of [undefined, [], [step, step], ...['failure', 'skipped', 'cancelled', null].map(conclusion => [{ ...step, conclusion }])]) {
+      assert.throws(() => invoke(fullJobs.map(item => item === job ? { ...job, steps } : item)), /full framework qualification/u);
+    }
+  }
 });
 
 test('qualification lookup skips a green website run and finds a manual full run for the same SHA', async () => {

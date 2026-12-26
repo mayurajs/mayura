@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const QUALIFICATION_LANES = Object.freeze(['checks', 'consumers', 'tests', 'bundle', 'postgres', 'runtimes', 'container']);
+export const QUALIFICATION_LANES = Object.freeze(['checks', 'consumers', 'tests', 'postgres', 'runtimes', 'container']);
 const REQUIRED_JOBS = ['scope', 'website', ...QUALIFICATION_LANES].sort();
 
 /** The protected check requires every lane prescribed by the change scope to succeed. */
