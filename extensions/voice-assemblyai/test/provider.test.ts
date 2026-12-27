@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hangingResponse } from '../../../packages/voice/test/hanging-response.js';
 import { createVoices } from 'mayura/voice';
 import { conformanceWav, voiceAdapterConformance, type VoiceScenario } from 'mayura/testing';
 import { assemblyaiVoice, catalog } from '../src/index.js';
@@ -13,7 +14,7 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
     if (request.method === 'POST') { const body = new Uint8Array(await request.arrayBuffer()); if (path === '/v2/upload') entry.bytes = body.byteLength; else entry.json = JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>; }
     seen.push(entry);
     if (scenario.kind === 'network') throw new TypeError('fetch failed');
-    if (scenario.kind === 'hang') return new Promise<Response>((_, reject) => { request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+    if (scenario.kind === 'hang') return hangingResponse(request, init);
     if (scenario.kind === 'http') return Response.json({ error: scenario.detail }, { status: scenario.status });
     if (path === '/v2/upload') return scenario.kind === 'invalid' ? Response.json({ note: scenario.detail }) : Response.json({ upload_url: 'https://cdn.assemblyai.com/upload/abc' });
     if (path === '/v2/transcript' && request.method === 'POST') return Response.json({ id: 'tr_1', status: 'queued' });
