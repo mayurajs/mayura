@@ -1,7 +1,18 @@
 ---
 title: "Release validation status"
-description: "Mayura 1.5.0 publication evidence, GitHub qualification, registry verification and profile limits."
+description: "Mayura security updates, publication evidence, GitHub qualification, registry verification and profile limits."
 ---
+
+## V1.5.1 security update
+
+The release plan selects `mayura@1.5.1` and `@mayurajs/browser-stagehand@1.4.1`. The other extensions
+keep their existing versions. Confirm registry availability before installing either update.
+
+For existing apps, compare your dependencies with the current starter, regenerate your lockfile and
+run `npm audit` and `npm audit --omit=dev`. Upgrading the CLI leaves previously generated files unchanged.
+Check the application-level overrides for [Stagehand](../integrations/browser-stagehand.md#install),
+[CodeSandbox](../integrations/sandbox-codesandbox.md#install) and
+[Northflank](../integrations/sandbox-northflank.md#install). Mayura 1.5.1 pins Hono 4.13.28 directly.
 
 ## V1.5.0 publication
 
