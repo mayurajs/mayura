@@ -48,7 +48,12 @@ See the [qualified Modal and Pinecone RAG profile](docs/guides/rag-production.md
 `pnpm audit:production` runs in Shared checks under the required Qualification gate. It checks the frozen
 dependency graph of `mayura` and every staged extension against npm advisories. It includes transitive and
 platform-specific dependencies, the browser dependencies embedded in the inspector, and separate profiles
-for compatible optional peers pinned in the workspace. Deployments audit their actual consumer lockfile.
+for compatible optional peers pinned in the workspace. Each CLI starter has separate application,
+optional dependency and build tool inventories where present. They use the same blocking policy.
+These inventories describe the workspace resolutions. Generated npm projects and SDK consumers need
+their own root overrides and lockfiles. For changed starters, generate a standalone app, resolve it
+with npm outside the workspace and check both `npm audit` and `npm audit --omit=dev` before release.
+For optional SDKs, verify the consumer overrides in the integration guide against a fresh install.
 
 High and critical findings fail all production-qualified profiles. An optional extension profile explicitly listed as
 unqualified in the policy is still audited and reported. Its status excludes it from production qualification, and any

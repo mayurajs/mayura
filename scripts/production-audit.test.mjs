@@ -4,28 +4,34 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 import { workspacePackages } from './bundle-package.mjs';
 import { extensions } from './extensions.mjs';
-import { evaluatePolicy, productionFindings, productionInventory, splitUnqualifiedProfiles } from './production-audit.mjs';
+import { evaluatePolicy, productionFindings, productionInventory, splitUnqualifiedProfiles, starterManifests } from './production-audit.mjs';
 
-test('the real optional SDK closures are release blocking and match the documented overrides', async () => {
+test('the real starter and SDK closures include required consumer overrides and block release', async () => {
   const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8').then(text => text.replaceAll('\r\n', '\n'));
   const policy = JSON.parse(await read('compatibility/production-audit.json'));
   const lock = parse(await read('pnpm-lock.yaml'));
-  const inventory = productionInventory(lock, await workspacePackages(), extensions());
-  for (const [extension, sdk] of [
-    ['browser-stagehand', '@browserbasehq/stagehand'],
-    ['sandbox-codesandbox', '@codesandbox/sdk'],
+  const starters = await starterManifests();
+  const inventory = productionInventory(lock, await workspacePackages(), extensions(), {}, starters);
+  const nuxt = inventory.roots.get('starter:nuxt (dependencies)');
+  assert(nuxt.has('tar@8.2.0') && nuxt.has('minimatch@11.0.22'));
+  for (const [extension, sdk, requiredPins] of [
+    ['browser-stagehand', '@browserbasehq/stagehand', ['openai', 'undici']],
+    ['sandbox-codesandbox', '@codesandbox/sdk', ['cross-spawn', 'js-yaml', 'lodash']],
+    ['sandbox-northflank', '@northflank/js-client@0.13.0', ['tar']],
   ]) {
-    const root = `@mayurajs/${extension} (optional peers)`;
+    const root = `@mayurajs/${extension}${extension === 'sandbox-northflank' ? '' : ' (optional peers)'}`;
     const versions = inventory.roots.get(root);
     const { qualifiedFindings } = splitUnqualifiedProfiles(inventory, [{ name: sdk, affected: [root] }], policy);
     assert.equal(qualifiedFindings.length, 1, root);
     const guide = await read(`docs/integrations/${extension}.md`);
     const snippet = guide.split('```json\n')[1].split('\n```')[0];
     assert.ok((await read(`extensions/${extension}/README.md`)).includes(snippet));
+    const pins = new Set();
     const check = overrides => {
       for (const [name, value] of Object.entries(overrides)) {
         if (typeof value === 'object') check(value);
         else {
+          pins.add(name);
           const matches = [...versions].filter(id => id.startsWith(`${name}@`));
           assert.deepEqual(matches, [`${name}@${value}`], `${root} ${name}`);
         }
@@ -33,7 +39,10 @@ test('the real optional SDK closures are release blocking and match the document
     };
     const overrides = JSON.parse(snippet).overrides;
     assert.ok(overrides[sdk]);
-    check(overrides);
+    assert.ok(overrides['mayura@1.5.0']?.hono && !overrides.mayura, 'Limit the Hono workaround to the affected release.');
+    check(overrides[sdk]);
+    for (const name of requiredPins) assert(pins.has(name), `Missing consumer override for ${sdk} > ${name}`);
+    for (const [parent, children] of Object.entries(overrides)) if (parent !== sdk) check(children);
   }
 });
 
@@ -93,6 +102,44 @@ test('includes published production dependencies, aliases, platform optionals an
   assert.deepEqual([...roots.get('@mayurajs/shared')].sort(), dependencies);
   assert.deepEqual([...roots.get('@mayurajs/consumer')].sort(), dependencies);
   assert.deepEqual([...versions.keys()].sort(), ['extension', 'platform-binary', 'published-alias', 'zod']);
+});
+
+test('starter application and build advisories block release without attributing them to core', async () => {
+  const { lock, workspace, extensions } = fixture();
+  const starter = { name: 'sample', manifest: {
+    dependencies: { mayura: 'workspace:*', '@mayurajs/shared': 'workspace:*', server: '1.0.0' },
+    devDependencies: { compiler: '2.0.0' }, optionalDependencies: { native: '3.0.0' },
+  } };
+  const path = 'packages/cli/starters/sample';
+  const importer = lock.importers[path] = {
+    dependencies: {
+      mayura: { specifier: 'workspace:*', version: 'link:../../../mayura' },
+      '@mayurajs/shared': { specifier: 'workspace:*', version: 'link:../../../../extensions/shared' },
+      server: { specifier: '1.0.0', version: '1.0.0' },
+    },
+    devDependencies: { compiler: { specifier: '2.0.0', version: '2.0.0' } },
+    optionalDependencies: { native: { specifier: '3.0.0', version: '3.0.0' } },
+  };
+  for (const key of ['server@1.0.0', 'archive@1.0.0', 'compiler@2.0.0', 'native@3.0.0']) {
+    lock.packages[key] = {};
+    lock.snapshots[key] = {};
+  }
+  lock.snapshots['server@1.0.0'].dependencies = { archive: '1.0.0' };
+  const collect = () => productionInventory(lock, workspace, extensions, {}, [starter]);
+  const inventory = collect();
+  const runtime = inventory.roots.get('starter:sample (dependencies)');
+  assert(runtime.has('extension@1.0.0') && runtime.has('zod@4.6.7'));
+  assert.deepEqual([...inventory.roots.get('starter:sample (optionalDependencies)')], ['native@3.0.0']);
+  const findings = await productionFindings(inventory, async () => Response.json({
+    archive: [{ id: 1, severity: 'critical', vulnerable_versions: '<2' }],
+    compiler: [{ id: 2, severity: 'high', vulnerable_versions: '<3' }],
+  }));
+  assert.deepEqual(findings.map(item => item.affected), [['starter:sample (dependencies)'], ['starter:sample (devDependencies)']]);
+  assert.deepEqual((await evaluatePolicy(findings, { version: 1, exceptions: [] })).blocked, findings);
+  importer.dependencies.mayura.version = 'link:../../../sdk';
+  assert.throws(collect, /Unexpected starter link/u);
+  delete lock.importers[path];
+  assert.throws(collect, /Missing locked dependency/u);
 });
 
 test('refuses a missing snapshot and a mismatched locked manifest', () => {

@@ -15,7 +15,7 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
       "openai": "6.38.0",
       "@ai-sdk/provider-utils": { "undici": "6.29.2" }
     },
-    "mayura": { "hono": "4.13.28" }
+    "mayura@1.5.0": { "hono": "4.13.28" }
   }
 }
 ```

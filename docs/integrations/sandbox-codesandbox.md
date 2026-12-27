@@ -33,7 +33,7 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
       "lodash": "4.18.1",
       "cross-spawn": "7.1.2"
     },
-    "mayura": { "hono": "4.13.28" }
+    "mayura@1.5.0": { "hono": "4.13.28" }
   }
 }
 ```

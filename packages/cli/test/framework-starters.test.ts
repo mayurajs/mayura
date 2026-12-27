@@ -21,6 +21,15 @@ for (const [starter, route] of Object.entries(routes)) it(`plans ${starter} sour
   const manifest = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'));
   const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
   expect(manifest.dependencies.mayura).toBe(version);
+  if (starter === 'nuxt') {
+    expect(dockerfile).toContain('COPY package.json package-lock.json* ./');
+    expect(dockerfile).toContain('if [ -f package-lock.json ]; then npm ci');
+    // The generated app is a separate npm root. It cannot inherit our pnpm workspace policy.
+    expect(manifest.overrides).toEqual({
+      '@mapbox/node-pre-gyp@2': { tar: '8.2.0' },
+      'readdir-glob@3': { minimatch: '11.0.22' },
+    });
+  }
   if (starter === 'hono') {
     const storageD1 = JSON.parse(await readFile(new URL('../../../extensions/storage-d1/package.json', import.meta.url), 'utf8'));
     expect(manifest.dependencies['@mayurajs/storage-d1']).toBe(storageD1.version);
