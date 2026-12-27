@@ -24,8 +24,8 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
       case 'invalid': return Response.json({ results: { channels: [] }, note: scenario.detail });
       case 'network': throw new TypeError('fetch failed');
       case 'hang': {
-        // Reading the body yields. Observe cancellation on the original signal even
-        // if the abort happened before we could register the listener.
+        // The temporary Request's dependent signal can be collected while the fixture is waiting.
+        // Listen on the adapter's signal and handle cancellation during the body read above.
         const signal = init?.signal ?? request.signal;
         signal.throwIfAborted();
         return new Promise<Response>((_, reject) => {
@@ -37,15 +37,6 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
 }
 
 describe('@mayurajs/voice-deepgram keeps the voice adapter contract', () => {
-  it('observes cancellation even when the signal aborts during request body capture', async () => {
-    const controller = new AbortController();
-    const pending = transport({ kind: 'hang' })('https://example.invalid', {
-      method: 'POST', body: 'audio', signal: controller.signal,
-    });
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
   const harness = {
     transcriber: (scenario: VoiceScenario, settings: Parameters<NonNullable<ReturnType<typeof deepgramVoice>['transcriber']>>[1]) =>
       deepgramVoice({ apiKey: 'fixture-key', fetch: transport(scenario) }).transcriber!('nova-3', settings),
@@ -58,6 +49,15 @@ describe('@mayurajs/voice-deepgram keeps the voice adapter contract', () => {
 
 describe('@mayurajs/voice-deepgram', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('observes cancellation while the fake transport reads the request body', async () => {
+    const controller = new AbortController();
+    const pending = transport({ kind: 'hang' })('https://fixture.invalid', {
+      method: 'POST', body: 'audio', signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
 
   it('sends raw audio with the key it was given, detects the language when none is given, and reads nothing from the environment', async () => {
     vi.stubEnv('DEEPGRAM_API_KEY', 'key-from-env'); vi.stubEnv('DEEPGRAM_API_URL', 'https://attacker.example');
