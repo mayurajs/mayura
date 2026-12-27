@@ -23,12 +23,29 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
       case 'http': return Response.json({ err_code: 'Bad Request', err_msg: scenario.detail }, { status: scenario.status });
       case 'invalid': return Response.json({ results: { channels: [] }, note: scenario.detail });
       case 'network': throw new TypeError('fetch failed');
-      case 'hang': return new Promise<Response>((_, reject) => { request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+      case 'hang': {
+        // Reading the body yields. Observe cancellation on the original signal even
+        // if the abort happened before we could register the listener.
+        const signal = init?.signal ?? request.signal;
+        signal.throwIfAborted();
+        return new Promise<Response>((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }
     }
   }) as typeof globalThis.fetch;
 }
 
 describe('@mayurajs/voice-deepgram keeps the voice adapter contract', () => {
+  it('observes cancellation even when the signal aborts during request body capture', async () => {
+    const controller = new AbortController();
+    const pending = transport({ kind: 'hang' })('https://example.invalid', {
+      method: 'POST', body: 'audio', signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   const harness = {
     transcriber: (scenario: VoiceScenario, settings: Parameters<NonNullable<ReturnType<typeof deepgramVoice>['transcriber']>>[1]) =>
       deepgramVoice({ apiKey: 'fixture-key', fetch: transport(scenario) }).transcriber!('nova-3', settings),

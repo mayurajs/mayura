@@ -110,7 +110,16 @@ test('release qualification names match every framework job and matrix member in
     if (!job.strategy?.matrix) return [job.name ?? id];
 
     // Expand the declared matrices in dimension order, matching Actions' default display names.
-    const dimensions = Object.entries(job.strategy.matrix);
+    const dimensions = Object.entries(job.strategy.matrix).map(([key, values]) => {
+      if (Array.isArray(values)) return [key, values];
+      // Accept only the explicit scope switch. Verify both literal branches and
+      // compare the expanded full matrix against the unchanged release inventory.
+      const expected = { 'tests.os': ['ubuntu-latest'], 'tests.shard': ['affected'], 'postgres.shard': [1] };
+      const match = /^\$\{\{ fromJSON\(needs\.scope\.outputs\.scope == 'affected' && '([^']+)' \|\| '([^']+)'\) \}\}$/u.exec(values);
+      assert(match, 'Unknown dynamic qualification dimension.');
+      assert.deepEqual(JSON.parse(match[1]), expected[id + '.' + key]);
+      return [key, JSON.parse(match[2])];
+    });
     assert(dimensions.every(([key, values]) => !['include', 'exclude'].includes(key) && Array.isArray(values)),
       'Update the release job inventory for non-cartesian matrices.');
     return dimensions.reduce((rows, [key, values]) => rows.flatMap(row => values.map(value => ({ ...row, [key]: value }))), [{}])
@@ -120,7 +129,7 @@ test('release qualification names match every framework job and matrix member in
       }) ?? `${id} (${Object.values(row).join(', ')})`);
   });
   assert.deepEqual(actual.sort(), [...FULL_QUALIFICATION_JOBS].sort());
-  for (const [id, name, args] of [['tests', 'Vitest and offline bundle', '${{ matrix.shard }}/2'],
+  for (const [id, name, args] of [['tests', 'Vitest and offline bundle', '${{ matrix.shard }}'],
     ['consumers', 'Offline consumers and templates', 'consumers']]) {
     assert.equal(jobs[id].strategy['fail-fast'], false);
     assert.deepEqual(jobs[id].steps.filter(step => step.name === name), [{ name, run: 'node scripts/ci-parallel.mjs ' + args }]);
@@ -149,6 +158,10 @@ test('publishing requires the full exact-main matrix on a push or manual qualifi
   assert.throws(() => invoke(context, run, jobs.slice(1)), /full framework qualification/u);
   assert.throws(() => invoke(context, run, [...jobs, jobs[0]]), /full framework qualification/u);
   assert.throws(() => invoke(context, run, websiteOnlyJobs), /full framework qualification/u);
+  const affectedJobs = [scopeJob, ...fullJobs.filter(job => ['Qualification gate', 'Shared checks'].includes(job.name)),
+    ...['22.23.2', '24.14.1'].map(node => ({ name: 'Tests and bundle (ubuntu-latest, ' + node + ', affected)',
+      conclusion: 'success', steps: [{ name: 'Vitest and offline bundle', conclusion: 'success' }] }))];
+  assert.throws(() => invoke(context, run, affectedJobs), /full framework qualification/u);
   assert.throws(() => invoke(context, run, [...fullJobs, { ...websiteJob, conclusion: 'failure' }]));
 });
 
