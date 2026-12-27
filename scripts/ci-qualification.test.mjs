@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { assertQualification, QUALIFICATION_LANES } from './ci-qualification.mjs';
 
 const results = ({ scope = 'full', website = 'false', websiteDocs = 'false' } = {}) => ({
@@ -19,7 +20,11 @@ test('the gate covers every qualification job group in the workflow', () => {
   for (const lane of QUALIFICATION_LANES) {
     const block = jobs.split(new RegExp(`^  ${lane}:$`, 'mu'))[1].split(/^  [a-z][a-z0-9_-]*:$/mu)[0];
     assert.match(block, /^    needs: scope$/mu);
-    assert.match(block, /^    if: needs\.scope\.outputs\.scope == 'full'$/mu);
+    const full = "needs.scope.outputs.scope == 'full'";
+    const affected = "needs.scope.outputs.scope == 'affected'";
+    const condition = ['checks', 'tests'].includes(lane) ? full + ' || ' + affected
+      : lane === 'postgres' ? full + ' || (' + affected + " && needs.scope.outputs.services == 'true')" : full;
+    assert.equal(block.match(/^    if: (.+)$/mu)[1], condition);
   }
   const website = jobs.split(/^  website:$/mu)[1].split(/^  [a-z][a-z0-9_-]*:$/mu)[0];
   assert.match(website, /^    if: needs\.scope\.outputs\.website == 'true'$/mu);
@@ -32,6 +37,24 @@ test('the gate covers every qualification job group in the workflow', () => {
   assert.match(gate, /if: \$\{\{ always\(\) \}\}/u);
   const dependencies = gate.match(/needs: \[([^\]]+)\]/u)[1].split(',').map(lane => lane.trim());
   assert.deepEqual(dependencies.sort(), expected);
+});
+
+test('targeted and full runs retain the security commands, archive verification and service checks', () => {
+  const { jobs } = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const commands = (job, condition) => jobs[job].steps.filter(step => step.if === condition).map(step => step.run);
+  for (const command of ['node scripts/secret-scan.mjs', 'pnpm audit:production', 'node scripts/sbom.mjs',
+    'pnpm typecheck', 'pnpm api:report', 'pnpm docs:check']) {
+    assert(commands('checks').includes('node scripts/ci-step.mjs -- ' + command), command);
+  }
+  const affected = "needs.scope.outputs.scope == 'affected'";
+  assert(commands('checks', affected).includes('node scripts/ci-step.mjs -- pnpm release:artifacts'));
+  assert(commands('consumers').includes('node scripts/ci-step.mjs -- pnpm release:artifacts'));
+  assert(commands('postgres', affected).includes('node scripts/ci-parallel.mjs services'));
+  assert(commands('postgres', "needs.scope.outputs.scope == 'full'").includes(
+    'node scripts/ci-step.mjs --timeout-minutes 30 -- pnpm test:integration --reporter=verbose --shard=${{ matrix.shard }}/2'));
+  assert(commands('postgres', 'matrix.shard == 1').includes('node scripts/ci-step.mjs -- pnpm test:consumer:storage'));
+  assert.equal(jobs.tests.env.MAYURA_AFFECTED, '${{ needs.scope.outputs.affected }}');
+  assert.equal(jobs.postgres.steps.find(step => step.if === affected).env.MAYURA_AFFECTED, jobs.tests.env.MAYURA_AFFECTED);
 });
 
 test('full qualification requires every framework lane and any triggered website checks', () => {
@@ -61,6 +84,34 @@ test('website qualification requires a successful website job and explicitly ski
   for (const result of ['success', 'failure', 'cancelled', undefined]) {
     const needs = website(); needs.tests.result = result;
     assert.throws(() => assertQualification(needs), /must report skipped/u);
+  }
+});
+
+test('affected qualification requires shared checks, tests, and exactly the applicable services and site', () => {
+  for (const seed of ['provider-openai', 'storage-mongodb', 'ui']) {
+    const storage = seed === 'storage-mongodb';
+    const needs = results({ scope: 'affected', website: String(seed === 'ui') });
+    Object.assign(needs.scope.outputs, { affected: seed, services: String(storage) });
+    needs.checks.result = 'success';
+    needs.tests.result = 'success';
+    if (storage) needs.postgres.result = 'success';
+    assert.equal(assertQualification(needs), 'affected');
+    for (const lane of ['website', ...QUALIFICATION_LANES]) {
+      for (const result of ['failure', 'cancelled', 'skipped', 'success', undefined]) {
+        if (needs[lane].result !== result) assert.throws(() => assertQualification({ ...needs, [lane]: { result } }));
+      }
+    }
+    for (const change of [{ services: undefined }, { services: String(!storage) }, { affected: '../../' },
+      { affected: '' }, { scope: 'full' }]) {
+      const bad = structuredClone(needs);
+      Object.assign(bad.scope.outputs, change);
+      assert.throws(() => assertQualification(bad));
+    }
+    if (seed === 'ui') {
+      needs.website.result = 'skipped';
+      needs.scope.outputs.website = 'false';
+      assert.throws(() => assertQualification(needs));
+    }
   }
 });
 

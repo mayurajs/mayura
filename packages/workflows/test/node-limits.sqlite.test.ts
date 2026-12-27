@@ -12,6 +12,9 @@ import { sqliteFixture } from './fixtures.js';
 
 const scope = { principalId: 'large-graph', projectId: 'node-limits' };
 const largeGraphTimeout = process.env['CI'] === 'true' && process.platform === 'win32' ? 180_000 : 60_000;
+// With the bundle build sharing the runner, the disk-heavy restart can
+// exceed 60s on Linux. Keep the local and Windows limits unchanged.
+const restartTimeout = process.env['CI'] === 'true' ? Math.max(largeGraphTimeout, 90_000) : largeGraphTimeout;
 const joins = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ kind: 'join' as const, id: `n${index}`, dependsOn: [] }));
 
@@ -147,7 +150,7 @@ describe('larger workflow graphs on durable SQLite storage', () => {
       await store.close();
       await fixture.cleanup();
     }
-  }, largeGraphTimeout);
+  }, restartTimeout);
 
   it('recovers more than 128 prepared jobs without replaying an uncertain write after restart', async () => {
     const fixture = await sqliteFixture();
