@@ -37,7 +37,7 @@ The SDK's declared range still selects tar 7 by default. Avoid production use wi
 Mayura uses service deployment and command streams and does not use the SDK's archive utilities.
 
 ```bash
-npm install --save-exact mayura@1.5.0 @mayurajs/sandbox-northflank@1.4.0
+npm install --save-exact mayura@1.5.1 @mayurajs/sandbox-northflank@1.4.0
 npm ls tar hono
 npm audit --omit=dev
 ```

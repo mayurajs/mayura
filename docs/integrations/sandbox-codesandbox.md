@@ -39,7 +39,7 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
 ```
 
 ```bash
-npm install --save-exact mayura@1.5.0 @mayurajs/sandbox-codesandbox @codesandbox/sdk@2.4.2
+npm install --save-exact mayura@1.5.1 @mayurajs/sandbox-codesandbox@1.4.0 @codesandbox/sdk@2.4.2
 npm audit --omit=dev
 ```
 

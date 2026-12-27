@@ -21,7 +21,7 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
 ```
 
 ```bash
-npm install --save-exact mayura@1.5.0 @mayurajs/browser-stagehand @browserbasehq/stagehand@3.7.5
+npm install --save-exact mayura@1.5.1 @mayurajs/browser-stagehand@1.4.1 @browserbasehq/stagehand@3.7.5
 npm audit --omit=dev
 ```
 
