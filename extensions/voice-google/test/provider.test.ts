@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hangingResponse } from '../../../packages/voice/test/hanging-response.js';
 import { audioFromBase64, audioToBase64, createVoices, transcriptionCostMicros } from 'mayura/voice';
 import { conformanceWav, voiceAdapterConformance, type VoiceScenario } from 'mayura/testing';
 import { catalog, googleVoice } from '../src/index.js';
@@ -23,7 +24,7 @@ function transport(scenario: VoiceScenario, seen: Seen = [], billed?: string): t
       case 'http': return Response.json({ error: { code: scenario.status, message: scenario.detail, status: 'FAILED' } }, { status: scenario.status });
       case 'invalid': return Response.json(speech ? { note: scenario.detail } : { results: [{ alternatives: [{ transcript: 42 }] }], note: scenario.detail });
       case 'network': throw new TypeError('fetch failed');
-      case 'hang': return new Promise<Response>((_, reject) => { request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+      case 'hang': return hangingResponse(request, init);
     }
   }) as typeof globalThis.fetch;
 }
@@ -41,6 +42,15 @@ describe('@mayurajs/voice-google keeps the voice adapter contract', () => {
 });
 
 describe('@mayurajs/voice-google', () => {
+  it('observes cancellation while the transport is still reading the JSON body', async () => {
+    const controller = new AbortController();
+    const pending = transport({ kind: 'hang' })('https://fixture.invalid', {
+      method: 'POST', body: '{}', signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toBe(controller.signal.reason);
+  });
+
   afterEach(() => { vi.unstubAllEnvs(); });
 
   it('transcribes with Chirp 3 through a token source, detects the language, charges the billed seconds, and reads nothing from the environment', async () => {

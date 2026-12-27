@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hangingResponse } from '../../../packages/voice/test/hanging-response.js';
 import { createVoices } from 'mayura/voice';
 import { conformanceWav, voiceAdapterConformance, type VoiceScenario } from 'mayura/testing';
 import { catalog, deepgramVoice } from '../src/index.js';
@@ -23,15 +24,7 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
       case 'http': return Response.json({ err_code: 'Bad Request', err_msg: scenario.detail }, { status: scenario.status });
       case 'invalid': return Response.json({ results: { channels: [] }, note: scenario.detail });
       case 'network': throw new TypeError('fetch failed');
-      case 'hang': {
-        // The temporary Request's dependent signal can be collected while the fixture is waiting.
-        // Listen on the adapter's signal and handle cancellation during the body read above.
-        const signal = init?.signal ?? request.signal;
-        signal.throwIfAborted();
-        return new Promise<Response>((_, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-        });
-      }
+      case 'hang': return hangingResponse(request, init);
     }
   }) as typeof globalThis.fetch;
 }
