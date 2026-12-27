@@ -1,23 +1,52 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { affectedPlan } from './ci-affected.mjs';
 
 const fallback = Object.freeze({ scope: 'full', website: true, website_docs: false });
-const websiteDirectories = ['site/', 'docs/', 'extensions/ui/', 'packages/cli/ui/', '.github/actions/check-site/'];
+const websiteDirectories = ['site/', 'extensions/ui/', 'packages/cli/ui/', '.github/actions/check-site/'];
 const websiteFiles = new Set(['package.json', 'LICENSE', 'NOTICE', 'scripts/docs-index.mjs', 'scripts/ui-registry.mjs',
   '.github/workflows/site.yml']);
 const qualificationBranches = new Set(['main', 'dev']);
 const commitId = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value) && !/^0+$/u.test(value);
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** A verified diff can skip the matrix when it affects only the site or the commit history. */
+// Match repository paths, never branch names. The generated index travels with docs/README.md.
+const isDocumentation = path => path.startsWith('docs/') || path.startsWith('doc/') || path === 'llms.txt';
+
+/** Conservative baseline for main, mixed diffs and changes to shared inputs. */
 export function classifyChangedPaths(paths) {
+  const docs = paths.some(isDocumentation);
+  const websiteOnly = paths.every(path => path.startsWith('site/') || isDocumentation(path));
   return {
-    scope: paths.every(path => path.startsWith('site/')) ? 'website' : 'full',
-    website: paths.length === 0 || paths.some(path => websiteFiles.has(path) || websiteDirectories.some(directory => path.startsWith(directory))),
-    website_docs: paths.some(path => path.startsWith('site/content/') || path.startsWith('site/snippets/')),
+    scope: websiteOnly ? 'website' : 'full',
+    website: websiteOnly || docs || paths.some(path => websiteFiles.has(path) || websiteDirectories.some(directory => path.startsWith(directory))),
+    website_docs: docs || paths.some(path => path.startsWith('site/content/') || path.startsWith('site/snippets/')),
   };
+}
+
+/** Limit the optimization to one existing extension on dev, optionally with docs.
+ * A new manifest, rename, missing test inventory or broken graph needs full CI.
+ */
+export function classifyDevPaths(paths, root = process.cwd()) {
+  const baseline = classifyChangedPaths(paths);
+  if (baseline.scope !== 'full') return baseline;
+  let seed;
+  try {
+    for (const path of paths) {
+      if (isDocumentation(path) || path.startsWith('site/')) continue;
+      const match = /^extensions\/([a-z0-9-]+)\/(?:(?:src|test|styles)\/[a-zA-Z0-9_./-]+|README\.md)$/u.exec(path);
+      if (!match || (seed && seed !== match[1]) || path.split('/').includes('..')
+        || !lstatSync(resolve(root, path)).isFile()) return baseline;
+      seed = match[1];
+    }
+    const plan = affectedPlan(seed, root);
+    return { ...baseline, scope: 'affected', affected: seed, services: plan.services.length > 0,
+      website: baseline.website || plan.names.includes('ui') };
+  } catch {
+    return baseline;
+  }
 }
 
 function checkedBase(git, eventName, event, head) {
@@ -48,12 +77,14 @@ export function classifyCiScope(eventName, event, { cwd, expectedHead } = {}) {
     if (head !== expectedHead) return fallback;
     const base = checkedBase(git, eventName, event, head);
     if (!base) return fallback;
-    // Treat moves as a deletion and an addition so a move across the site boundary counts both paths.
+    // Count both paths when moving files across the site or documentation boundary.
     const changed = decoder.decode(git('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv',
       '--ignore-submodules=none', base, head, '--'));
     if (changed === '') return classifyChangedPaths([]);
     if (!changed.endsWith('\0')) return fallback;
-    return classifyChangedPaths(changed.slice(0, -1).split('\0'));
+    const paths = changed.slice(0, -1).split('\0');
+    const dev = eventName === 'push' ? event.ref === 'refs/heads/dev' : event.pull_request.base.ref === 'dev';
+    return dev ? classifyDevPaths(paths, cwd) : classifyChangedPaths(paths);
   } catch {
     return fallback;
   }

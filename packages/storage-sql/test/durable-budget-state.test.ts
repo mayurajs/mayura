@@ -125,6 +125,9 @@ describe('durable budget pure state transitions', () => {
     expect(() => fork(state, 'too-many')).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' })); expect(state.accounts).toHaveLength(128);
   });
 
+  // All 1,666 transitions run synchronously. With the offline bundle sharing
+  // a Windows runner, the complete sequence has taken 75s on Node 22.
+  const capacityTimeout = process.env['CI'] === 'true' && process.platform === 'win32' ? 180_000 : 60_000;
   it('preserves the full terminal suffix at maximum admitted ticket and bundle capacity', () => {
     let state = initial(0, 512);
     for (let index = 0; index < 128; index++) {
@@ -137,5 +140,5 @@ describe('durable budget pure state transitions', () => {
     }
     state = transition(state, 'closeSubtree', { accountId: 'root' }).snapshot;
     expect(state.eventSequence).toBe(1 + 128 + 512 * 3 + 1); expect(account(state)).toMatchObject({ reservedMicros: 0, heldCalls: 0, calls: 512 });
-  }, 60_000);
+  }, capacityTimeout);
 });

@@ -95,7 +95,7 @@ explicit dist-tag permission. [npm dist-tag permission](https://docs.npmjs.com/t
    Commit the updated package version and the plan under `release-plans/`. Include any core version references and
    changelog changes generated for a core bump. Merge the topic PR into `dev` through the Qualification gate and wait
    for push qualification on `dev`. Open a promotion PR from `dev` to `main`, wait for its checks and squash merge.
-   The exact `main` commit must pass the full matrix before the rehearsal and publication. If a website-only push
+   The exact `main` commit must pass the full matrix before the rehearsal and publication. If a site or documentation push
    moved `main` after qualification, dispatch **Mayura qualification** on the current `main` commit to run the full matrix.
 2. Open **Actions → Mayura release → Run workflow** on `main`. Select `package_set=changed`, enter the plan filename
    without `.json`, and keep `dry_run=true`. The rehearsal checks the full inventory and installs the staged archives
@@ -120,20 +120,47 @@ The explicit `all` and `prerelease-22` inputs are legacy coordinated modes. Use 
 ## Qualification layout
 
 Pull requests into `dev` or `main` and pushes to either branch classify the exact change with Git. Updates confined
-to `site/` run the website typecheck, build, link checks and secret scan. Changes to `site/content/` or `site/snippets/`
-also type-check documentation examples against the workspace API. GitHub Pages deploys website inputs from `main`.
+to `site/`, `docs/`, `doc/` and the generated root `llms.txt`, in any combination, run the website typecheck,
+build, link checks and secret scan. Documentation, index, `site/content/` and `site/snippets/` changes also
+run `pnpm build` and `pnpm docs:check` to validate the public docs and examples against the workspace API.
+Mayura publishes documentation from `docs/`. GitHub Pages deploys website inputs from `main`.
 The website checks also cover a verified history sync with an identical source tree.
 
-Framework changes, mixed changes, merge-queue groups and manual dispatches run the full framework matrix. Changes
-to `docs/` also run the full matrix because those docs ship with `mayura`. An unavailable or ambiguous Git comparison
-defaults to full qualification. Merge feature and fix branches through `dev` and promote through `main`.
+On PRs targeting `dev` and pushes to `dev`, edits confined to one existing extension's `src/`, `test/`,
+`styles/` or README can also use targeted checks. Site and documentation edits can accompany the extension.
+The scope job passes only the validated extension name. Each runner computes the transitive set of packages
+that depend on it from the workspace manifests, including peer, optional and development dependencies.
+
+- Shared checks still cover the whole workspace, including secret scanning, the production dependency audit,
+  public API, SBOM and license checks. The shared job also verifies every release archive.
+- Linux on both supported Node versions runs the selected Vitest files, offline package installs, imports and
+  strict TypeScript consumers. Relevant CLI and server tests and dependent starter builds run alongside them.
+  UI changes additionally require the website build, generated registry, standalone React and example checks.
+- When an affected extension has integration tests, both Node versions run those tests with the pinned
+  services and the storage consumer. The gate recomputes the selection and rejects inconsistent service
+  or UI results. To reproduce the local pair after `pnpm build`, set `MAYURA_AFFECTED=provider-openai`
+  and run `node scripts/ci-parallel.mjs affected`. The service command requires the CI databases.
+
+The full matrix applies to extension changes on `main`, changes to two or more extensions, manifests,
+lockfiles, shared packages, workflows, build tooling and release plans. Unknown extensions, missing files,
+ambiguous comparisons, manual dispatches and merge queues also require full qualification. Merge feature
+and fix branches through `dev` and promote through `main`.
+
+Full qualification runs the following checks.
 
 - Shared checks run once on Linux: secrets, inspector build, CI tooling, provider dry run, API and version reports,
   facade consistency, documentation and the SBOM/license policy.
 - Each Linux/macOS/Windows and Node 22/24 combination retains source type checks, offline consumers, examples,
-  templates, starters and release archive qualification in its consumer lane.
-- Each OS/Node combination runs the existing Vitest projects across two file shards, with the same per-runner
-  worker limits and per-test deadlines. Service-backed integration still runs separately in all four database shards.
+  templates, starters and release archive qualification in its consumer lane. `node scripts/ci-parallel.mjs consumers`
+  runs templates alongside the three consumer profiles in isolated directories. Starter builds run separately.
+- Each OS/Node combination uses two runners for the two Vitest and two bundle partitions. Reproduce a pair
+  after `pnpm build` with `node scripts/ci-parallel.mjs 1/2` or `node scripts/ci-parallel.mjs 2/2`. Both commands
+  in each pair must pass, with 40 minutes for Vitest and 35 for the offline bundle. Step summaries record each
+  duration. Service-backed integration still runs separately in all four database shards.
+- Vitest uses two workers and the same per-test deadlines. For sharded runs, `scripts/ci-sequencer.ts` balances
+  the full discovered inventory using timings from [the original matrix](https://github.com/mayurajs/mayura/actions/runs/51941664714).
+  Refresh expensive file weights from Vitest file durations and service test totals when the workload changes.
+  New files receive a default weight and always participate. Unsharded runs use Vitest's normal ordering.
 - Bundle checks use two extension shards per OS/Node combination. Shard 1 also checks all core entry points, optional
   peers, the strict core consumer and the CLI. Every extension still gets its own offline installation, runtime import
   and strict TypeScript consumer on each OS/Node combination. Without arguments, `pnpm test:bundle` checks everything;
@@ -142,10 +169,16 @@ defaults to full qualification. Merge feature and fix branches through `dev` and
   on each runner; native binaries are never copied between operating systems or Node versions.
 
 The stable required check is **Qualification gate**. It verifies that website checks passed when required and that
-all seven framework groups have the expected result for the selected scope. Full framework runs require every group to
-pass. Website-only runs require every framework group to be skipped. Both `main` and `dev` use this gate for PRs.
+all six framework groups have the expected result for the selected scope. Full framework runs require every group to
+pass. Site and documentation runs require every framework group to be skipped. Affected runs require shared
+checks, tests and any selected service jobs, with unrelated groups skipped. Both branches use this gate for PRs.
 Publication requires a successful full **Mayura qualification** push or manual run on the exact current `main` commit,
-with successful framework jobs and the aggregate gate.
+with successful framework jobs and the aggregate gate. The publisher also checks that the combined steps succeeded
+in all six consumer jobs and all twelve paired test jobs. Missing, skipped or duplicate combined steps fail closed.
+
+Compare full, successful first attempts using the Actions run creation time through gate completion for elapsed time.
+Sum job start-to-completion intervals for runner time, excluding skipped jobs. Compare matching website scope, include
+all job pages, and report queue delays or retries separately. Runner time measures occupancy, not billing.
 
 ## Scoped prereleases for the reviewed 22-package set
 

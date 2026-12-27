@@ -1,6 +1,6 @@
 // Qualify the single `mayura` package as users get it: bundle, pack, install offline into a fresh project (with and
 // without the optional peers), import every entry point, type-check a strict consumer, and run the `mayura` command.
-//   node scripts/bundle-check.mjs [--shard <index>/<count> | --core-only]
+//   node scripts/bundle-check.mjs [--shard <index>/<count> | --core-only | --affected <extension>]
 // Shard 1 owns the complete core checks; every extension belongs to exactly one shard.
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -12,13 +12,19 @@ import { planStarter, STARTER_NAMES } from '../packages/cli/dist/index.js';
 import { compilerPlatform, createPacker, run, workspace } from './local-packages.mjs';
 import { workDirectory } from './work-directory.mjs';
 import { bundleExtensions, bundleShard } from './ci-shards.mjs';
+import { affectedPlan } from './ci-affected.mjs';
 import { packageSize } from './package-size.mjs';
 import { checkStandaloneUi } from './ui-standalone-check.mjs';
 
 const args = process.argv.slice(2);
 const coreOnly = args.length === 1 && args[0] === '--core-only';
-const shard = bundleShard(coreOnly ? [] : args);
+const affected = args.length === 2 && args[0] === '--affected' ? affectedPlan(args[1]) : undefined;
+const shard = bundleShard(coreOnly || affected ? [] : args);
+const checkCore = !affected && shard.index === 1;
 const started = performance.now();
+// Leave room for the two Vitest workers sharing this runner. This only bounds the
+// native TypeScript compiler's parallelism, preserving all strict type checks.
+const compilerOptions = { timeout: 300_000, env: process.env.GITHUB_ACTIONS === 'true' ? { GOMAXPROCS: '2' } : {} };
 
 const artifacts = join(workspace, '.artifacts'); await mkdir(artifacts, { recursive: true });
 const output = await workDirectory(join(artifacts, 'bundle-check-')); const tarballs = join(output, 'tarballs'); await mkdir(tarballs);
@@ -49,7 +55,7 @@ async function project(label, withPeers) {
 const subpaths = Object.keys(manifest.exports).filter(key => key !== './package.json');
 let lightResults = null;
 const coreStarted = performance.now();
-if (shard.index === 1) {
+if (checkCore) {
   // 1. Without optional peers: `npm i mayura` alone. Everything that does not need a peer loads, and the CLI runs.
   const light = await project('light', false);
   const needsPeer = new Set(['./storage', './storage-sqlite', './storage-postgres', './adapter-code-quickjs', './adapter-code-docker', './client-react', './client-react/components']);
@@ -105,11 +111,11 @@ if (shard.index === 1) {
     strict: true, noUncheckedIndexedAccess: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ['node'], jsx: 'react-jsx' },
     include: ['consumer.ts', 'rag-acceptance.mts'] }, null, 2));
   await copyFile(join(workspace, 'scripts', 'rag-acceptance', 'consumer.mts'), join(full, 'rag-acceptance.mts'));
-  await run([join(full, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(full, 'tsconfig.json'), '--pretty', 'false'], full, { timeout: 300_000 });
+  await run([join(full, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(full, 'tsconfig.json'), '--pretty', 'false'], full, compilerOptions);
   const rag = await run(['--experimental-strip-types', '--test', 'rag-acceptance.mts'], full, { timeout: 180_000 });
   process.stdout.write(rag.stdout);
 }
-const coreMs = shard.index === 1 ? Math.round(performance.now() - coreStarted) : 0;
+const coreMs = checkCore ? Math.round(performance.now() - coreStarted) : 0;
 
 // 3. Every @mayurajs extension, installed offline next to this bundle as its peer: it loads, and a strict consumer
 // type-checks against its declarations and mayura's.
@@ -118,7 +124,7 @@ const extensionResults = {};
 const extensionMs = {};
 let standaloneUi;
 const inventory = extensions();
-const selected = new Set(coreOnly ? [] : bundleExtensions(inventory.map(extension => extension.name), shard));
+const selected = new Set(coreOnly ? [] : affected?.names ?? bundleExtensions(inventory.map(extension => extension.name), shard));
 for (const extension of inventory.filter(extension => selected.has(extension.name))) {
   const extensionStarted = performance.now();
   const name = `@mayurajs/${extension.name}`;
@@ -183,7 +189,7 @@ export function Consumer() {
   await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', lib: ['ES2023', 'DOM', 'DOM.Iterable'],
     strict: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ['node'],
     ...(ui ? { jsx: 'react-jsx', noUncheckedIndexedAccess: true } : {}) }, include: [consumer] }, null, 2));
-  await run([join(directory, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(directory, 'tsconfig.json'), '--pretty', 'false'], directory, { timeout: 300_000 });
+  await run([join(directory, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(directory, 'tsconfig.json'), '--pretty', 'false'], directory, compilerOptions);
   extensionResults[name] = exported;
   if (ui) standaloneUi = await checkStandaloneUi(packer, output);
   extensionMs[name] = Math.round(performance.now() - extensionStarted);
@@ -192,5 +198,5 @@ export function Consumer() {
 const files = (await readdir(join(staged, 'lib'))).length;
 console.log(JSON.stringify({ status: 'passed', package: `${manifest.name}@${manifest.version}`, tarballBytes: size.compressedBytes, unpackedBytes: size.unpackedBytes,
   archiveFiles: packed[0].entryCount, packagesBundled: files, entryPoints: subpaths.length, withoutPeers: lightResults === null ? null : Object.keys(lightResults).length,
-  rewritten: summary.rewritten, coreChecked: shard.index === 1, shard, totalExtensions: inventory.length, extensions: extensionResults, standaloneUi,
+  rewritten: summary.rewritten, coreChecked: checkCore, shard, totalExtensions: inventory.length, extensions: extensionResults, standaloneUi,
   timings: { totalMs: Math.round(performance.now() - started), coreMs, extensions: extensionMs }, output }));
