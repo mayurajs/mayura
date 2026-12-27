@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { classifyChangedPaths, classifyCiScope } from './ci-scope.mjs';
+import { classifyChangedPaths, classifyCiScope, classifyDevPaths } from './ci-scope.mjs';
+import { affectedPlan, dependentExtensions } from './ci-affected.mjs';
+import { extensions } from './extensions.mjs';
+import { plan } from './ci-parallel.mjs';
 
 const website = { scope: 'website', website: true, website_docs: false };
 const documentation = { ...website, website_docs: true };
@@ -61,6 +64,84 @@ test('the standalone site and documentation share the fast path', () => {
   assert.deepEqual(classifyChangedPaths(['site-copy/example.md']), full);
   assert.deepEqual(classifyChangedPaths(['\uFEFFsite/content/guides/new.md']), full);
   assert.deepEqual(classifyChangedPaths([]), website);
+});
+
+test('one known extension qualifies on dev only, with additive site and service checks', () => {
+  const google = 'extensions/provider-google/src/index.ts';
+  const isolated = { scope: 'affected', affected: 'provider-google', services: false, website: false, website_docs: false };
+  assert.deepEqual(classifyDevPaths([google]), isolated);
+  assert.deepEqual(classifyDevPaths([google, 'docs/foo.md']), { ...isolated, website: true, website_docs: true });
+  assert.deepEqual(classifyDevPaths(['extensions/ui/src/composer.tsx']), { ...isolated, affected: 'ui', website: true });
+  assert.deepEqual(classifyDevPaths(['extensions/storage-mongodb/src/index.ts']), {
+    ...isolated, affected: 'storage-mongodb', services: true });
+  assert.deepEqual(classifyChangedPaths([google]), full);
+  for (const path of ['extensions/ui/src/composer.tsx', 'extensions/provider-google/package.json',
+    'extensions/provider-google/tsconfig.json', 'extensions/provider-google/test/missing.test.ts',
+    'extensions/not-installed/src/foo.ts', 'extensions/provider-google/src/../package.json', 'pnpm-lock.yaml',
+    'packages/core/src/index.ts', 'scripts/ci-affected.mjs', '.github/workflows/ci.yml', 'release-plans/a.json']) {
+    assert.equal(classifyDevPaths([google, path]).scope, 'full', path);
+  }
+});
+
+test('verified PR and push use the extension graph on dev and full CI on main', t => {
+  const { cwd, git, write, commit } = repository(t);
+  write('extensions/demo/package.json', JSON.stringify({ name: '@mayurajs/demo' }));
+  write('extensions/demo/test/demo.test.ts', 'export {};');
+  write('packages/cli/starters/demo/package.json', '{}');
+  const base = commit('Add the package');
+  git('switch', '-c', 'topic');
+  write('extensions/demo/src/index.ts', 'export {};');
+  const topic = commit('Change the extension');
+  git('switch', 'main');
+  git('merge', '--no-ff', '--no-edit', 'topic');
+  const head = git('rev-parse', 'HEAD');
+  const options = { cwd, expectedHead: head };
+  for (const ref of ['dev', 'main']) {
+    const expected = ref === 'dev' ? { ...full, scope: 'affected', affected: 'demo', services: false } : full;
+    const event = { pull_request: { base: { ref, sha: base }, head: { sha: topic } } };
+    assert.deepEqual(classifyCiScope('pull_request', event, options), expected);
+    assert.deepEqual(classifyCiScope('push', { ...push(base, head), ref: 'refs/heads/' + ref }, options), expected);
+  }
+  git('mv', 'extensions/demo/src/index.ts', 'extensions/demo/src/other.ts');
+  const moved = commit('Rename the module');
+  assert.deepEqual(classifyCiScope('push', push(head, moved), { cwd, expectedHead: moved }), full);
+});
+
+test('reverse dependencies cover transitive, duplicate, optional, peer and test edges', () => {
+  const entry = (name, fields = {}) => ({ name, manifest: { name: '@mayurajs/' + name, ...fields } });
+  const edge = name => ({ ['@mayurajs/' + name]: 'workspace:*' });
+  const graph = [entry('e', { devDependencies: edge('d') }), entry('d', { peerDependencies: edge('c') }),
+    entry('c', { optionalDependencies: edge('b') }), entry('b', { dependencies: edge('a') }),
+    entry('a', { devDependencies: edge('e') }), entry('unrelated')];
+  assert.deepEqual(dependentExtensions('a', graph), ['a', 'b', 'c', 'd', 'e']);
+  assert.throws(() => dependentExtensions('a', graph.slice(1)));
+  assert.throws(() => dependentExtensions('a', [...graph, entry('a')]));
+  assert.throws(() => dependentExtensions('a', [entry('a', { dependencies: { other: 'npm:@mayurajs/b' } })]));
+});
+
+test('every real extension resolves to a bounded test and install plan before setup', () => {
+  const inventory = extensions();
+  assert(inventory.length > 100);
+  for (const { name } of inventory) {
+    const selection = affectedPlan(name);
+    assert(selection.names.includes(name));
+    for (const item of selection.names) assert(selection.tests.includes('extensions/' + item + '/test/'));
+  }
+  assert.deepEqual(affectedPlan('provider-openai').names, ['gateway-cloudflare', 'gateway-helicone',
+    'gateway-litellm', 'gateway-openrouter', 'gateway-portkey', 'gateway-vercel', 'provider-azure', 'provider-openai']);
+  assert.deepEqual(affectedPlan('sandbox-e2b').names, ['sandbox-e2b', 'sandbox-e2b-desktop']);
+  assert.deepEqual(affectedPlan('storage-d1').starters, ['hono']);
+  assert.deepEqual(affectedPlan('vector-pinecone').starters, ['rag-modal-pinecone']);
+  assert(affectedPlan('authz-http').tests.includes('packages/server/test/authorization.test.ts'));
+  const [tests, bundle] = plan(['affected'], 'provider-openai');
+  assert(tests[0].includes('extensions/gateway-litellm/test/'));
+  assert.deepEqual(bundle[0].slice(-3), ['test:bundle', '--affected', 'provider-openai']);
+  assert.deepEqual(plan(['services'], 'storage-mongodb'), [[['--timeout-minutes', '30', '--', 'pnpm',
+    'test:integration', '--reporter=verbose', 'extensions/storage-mongodb/test/']]]);
+  assert.throws(() => plan(['services'], 'ui'));
+  for (const seed of ['', 'unknown', '../ui', 'ui\nservices=false', '--help', 'ui&echo']) {
+    assert.throws(() => plan(['affected'], seed));
+  }
 });
 
 test('push classification includes every commit in the exact push range', t => {

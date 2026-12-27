@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { affectedPlan } from './ci-affected.mjs';
 
 const fallback = Object.freeze({ scope: 'full', website: true, website_docs: false });
 const websiteDirectories = ['site/', 'extensions/ui/', 'packages/cli/ui/', '.github/actions/check-site/'];
@@ -14,7 +15,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 // Match repository paths, never branch names. The generated index travels with docs/README.md.
 const isDocumentation = path => path.startsWith('docs/') || path.startsWith('doc/') || path === 'llms.txt';
 
-/** Only verified site, documentation and tree-identical changes can skip the package matrix. */
+/** Conservative baseline for main, mixed diffs and changes to shared inputs. */
 export function classifyChangedPaths(paths) {
   const docs = paths.some(isDocumentation);
   const websiteOnly = paths.every(path => path.startsWith('site/') || isDocumentation(path));
@@ -23,6 +24,29 @@ export function classifyChangedPaths(paths) {
     website: websiteOnly || docs || paths.some(path => websiteFiles.has(path) || websiteDirectories.some(directory => path.startsWith(directory))),
     website_docs: docs || paths.some(path => path.startsWith('site/content/') || path.startsWith('site/snippets/')),
   };
+}
+
+/** Limit the optimization to one existing extension on dev, optionally with docs.
+ * A new manifest, rename, missing test inventory or broken graph needs full CI.
+ */
+export function classifyDevPaths(paths, root = process.cwd()) {
+  const baseline = classifyChangedPaths(paths);
+  if (baseline.scope !== 'full') return baseline;
+  let seed;
+  try {
+    for (const path of paths) {
+      if (isDocumentation(path) || path.startsWith('site/')) continue;
+      const match = /^extensions\/([a-z0-9-]+)\/(?:(?:src|test|styles)\/[a-zA-Z0-9_./-]+|README\.md)$/u.exec(path);
+      if (!match || (seed && seed !== match[1]) || path.split('/').includes('..')
+        || !lstatSync(resolve(root, path)).isFile()) return baseline;
+      seed = match[1];
+    }
+    const plan = affectedPlan(seed, root);
+    return { ...baseline, scope: 'affected', affected: seed, services: plan.services.length > 0,
+      website: baseline.website || plan.names.includes('ui') };
+  } catch {
+    return baseline;
+  }
 }
 
 function checkedBase(git, eventName, event, head) {
@@ -58,7 +82,9 @@ export function classifyCiScope(eventName, event, { cwd, expectedHead } = {}) {
       '--ignore-submodules=none', base, head, '--'));
     if (changed === '') return classifyChangedPaths([]);
     if (!changed.endsWith('\0')) return fallback;
-    return classifyChangedPaths(changed.slice(0, -1).split('\0'));
+    const paths = changed.slice(0, -1).split('\0');
+    const dev = eventName === 'push' ? event.ref === 'refs/heads/dev' : event.pull_request.base.ref === 'dev';
+    return dev ? classifyDevPaths(paths, cwd) : classifyChangedPaths(paths);
   } catch {
     return fallback;
   }

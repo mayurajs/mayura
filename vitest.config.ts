@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { CiSequencer } from './scripts/ci-sequencer.js';
 
 // Hosted Windows CI runners are often several times slower than a developer machine (fixtures that take 0.3 s locally
 // have exceeded 10 s there), so timeouts scale up on them only. Local runs and the other platforms keep the tight
@@ -17,6 +18,7 @@ export default defineConfig({
       reporter: ['text-summary', 'json-summary'],
       reportOnFailure: true,
     },
+    sequence: { sequencer: CiSequencer },
     testTimeout: slowRunner ? 30_000 : 10_000,
     hookTimeout: slowRunner ? 45_000 : 15_000,
     projects: [
