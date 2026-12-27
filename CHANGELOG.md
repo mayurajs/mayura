@@ -4,6 +4,8 @@ All notable changes to Mayura are recorded here. The format follows Keep a Chang
 
 ## [Unreleased]
 
+- Keep the reviewed tar and minimatch versions in standalone Nuxt starters and use the project lockfile
+  in Docker builds when present. Include the CLI starters in the blocking dependency audit.
 - Pin the Node base images in the Hono, Next.js, Nuxt, React Router, SvelteKit and TanStack Start Dockerfiles
   by multi-platform digest. Newly generated projects keep the same Node versions.
 - Restore Stagehand 3.7.5 and CodeSandbox SDK 2.4.2 to the blocking dependency audit. Follow the

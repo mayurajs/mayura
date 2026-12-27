@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
@@ -32,13 +32,13 @@ function peerEdges(lock, peers) {
 }
 
 /** Follow exact workspace resolutions for the dependencies installed by the published manifests. */
-export function productionInventory(lock, packages, releaseExtensions, inspector = {}) {
+export function productionInventory(lock, packages, releaseExtensions, inspector = {}, starters = []) {
   assert.equal(String(lock.lockfileVersion), '9.0', 'Unsupported pnpm lockfile version.');
   assert(lock.importers && lock.packages && lock.snapshots, 'Missing pnpm production dependency graph.');
   const roots = new Map();
   const optionalExtensionProfiles = new Set();
-  const edges = (importer, dependencies) => Object.entries(dependencies).map(([name, range]) => {
-    const entry = lock.importers[importer]?.dependencies?.[name];
+  const edges = (importer, dependencies, field = 'dependencies') => Object.entries(dependencies).map(([name, range]) => {
+    const entry = lock.importers[importer]?.[field]?.[name];
     assert(entry?.specifier === range && typeof entry.version === 'string', `Missing locked dependency ${name}@${range} in ${importer}.`);
     return [name, entry.version];
   });
@@ -122,7 +122,36 @@ export function productionInventory(lock, packages, releaseExtensions, inspector
     addOptionalProfile(manifest.name, optionalPeers, inventory, optionalMayura);
     if (Object.keys(optionalPeers).length) optionalExtensionProfiles.add(manifest.name);
   }
+  // Generated applications install their own dependencies. Keep those findings out of the SDK
+  // profile, and identify build tools separately even when they contribute code to server output.
+  for (const { name, manifest } of starters) {
+    const importer = `packages/cli/starters/${name}`;
+    assert(manifest.dependencies?.mayura === 'workspace:*', `Missing Mayura link in ${importer}.`);
+    for (const field of ['dependencies', 'optionalDependencies', 'devDependencies']) {
+      const inventory = new Set();
+      const seen = new Set();
+      for (const [dependency, resolved] of edges(importer, manifest[field] ?? {}, field)) {
+        if (dependency === 'mayura' || dependency.startsWith('@mayurajs/')) {
+          const target = dependency === 'mayura' ? 'packages/mayura' : `extensions/${dependency.slice('@mayurajs/'.length)}`;
+          assert(resolved.startsWith('link:') && posix.join(importer, resolved.slice(5)) === target &&
+            roots.has(dependency), `Unexpected starter link for ${dependency} in ${importer}.`);
+          for (const entry of roots.get(dependency)) inventory.add(entry);
+        } else visit(dependency, resolved, seen, inventory);
+      }
+      if (inventory.size) roots.set(`starter:${name} (${field})`, inventory);
+    }
+  }
   return { roots, versions, optionalExtensionProfiles };
+}
+
+/** Enumerate shipped sources independently of the lockfile so missing importers fail closed. */
+export async function starterManifests() {
+  const dirs = await readdir(dataFile('packages/cli/starters/'), { withFileTypes: true });
+  const names = dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+  assert(names.length > 0, 'Missing CLI starter sources.');
+  return Promise.all(names.map(async name => ({
+    name, manifest: JSON.parse(await readFile(dataFile(`packages/cli/starters/${name}/package.json`), 'utf8')),
+  })));
 }
 
 function record(value) {
@@ -235,12 +264,14 @@ async function main() {
   for (const extension of releaseExtensions) checkSource(extension, root.version);
   const inspector = JSON.parse(await readFile(dataFile('packages/inspector-ui/package.json'), 'utf8'));
   assert(record(inspector.dependencies), 'Missing embedded inspector dependency manifest.');
-  const inventory = productionInventory(lock, await workspacePackages(), releaseExtensions, inspector.dependencies);
+  const starters = await starterManifests();
+  const inventory = productionInventory(lock, await workspacePackages(), releaseExtensions, inspector.dependencies, starters);
   const findings = await productionFindings(inventory);
   const { qualifiedFindings, unqualifiedFindings, unqualified } = splitUnqualifiedProfiles(inventory, findings, policy);
   const { blocked, excepted } = await evaluatePolicy(qualifiedFindings, policy);
   const published = releaseExtensions.length + 1;
-  console.log(`Audited ${published} published packages, ${inventory.roots.size - published} optional peer profiles, embedded inspector assets, and ${[...inventory.versions.values()].reduce((total, versions) => total + versions.size, 0)} unique dependency versions.`);
+  const peers = [...inventory.roots.keys()].filter(name => name.endsWith(' (optional peers)')).length;
+  console.log(`Audited ${published} published packages, ${peers} optional peer profiles, ${starters.length} CLI starters, embedded inspector assets, and ${[...inventory.versions.values()].reduce((total, versions) => total + versions.size, 0)} unique dependency versions.`);
   for (const item of [...blocked, ...excepted]) {
     const owners = item.affected.includes('mayura') ? 'mayura and its dependent profiles' : item.affected.join(', ');
     console.log(`${item.severity} ${exceptionKey(item)} (${owners})${item.expiresOn ? ` excepted until ${item.expiresOn}` : ''}`);
