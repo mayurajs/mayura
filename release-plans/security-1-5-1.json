@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "packages": [
+    {
+      "name": "mayura",
+      "version": "1.5.1"
+    },
+    {
+      "name": "@mayurajs/browser-stagehand",
+      "version": "1.4.1"
+    }
+  ],
+  "notes": "## Mayura 1.5.1 security update\n\nUpgrade the SDK and CLI to `mayura@1.5.1`. If you use Stagehand, also install `@mayurajs/browser-stagehand@1.4.1` with `@browserbasehq/stagehand@3.7.5` or a compatible later 3.x release.\n\n- JWT verification checks the actual WebCrypto key type, usage, algorithm and parameters for all key sources. Check custom keys against the [verification policy](https://github.com/mayurajs/mayura/blob/v1.5.1/security/verification-keys.md) before rollout.\n- The Node server uses Hono 4.13.28, covering [GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m). The advisory affects the upstream AWS Lambda adapter.\n- The CLI updates starter dependencies, pins the framework Docker base images by digest and preserves the reviewed Nuxt build dependencies outside the workspace.\n\n### Existing applications\n\nUpgrading the CLI leaves existing generated applications unchanged. Review your starter against the [updated templates](https://github.com/mayurajs/mayura/tree/v1.5.1/packages/cli/starters), regenerate the application lockfile, run both `npm audit` and `npm audit --omit=dev`, and test before deploying. Check the application-level overrides for [Stagehand](https://mayurajs.com/docs/integrations/browser-stagehand/), [CodeSandbox](https://mayurajs.com/docs/integrations/sandbox-codesandbox/) and [Northflank](https://mayurajs.com/docs/integrations/sandbox-northflank/) where applicable.\n\nThe following upstream advisories affected versions pinned by earlier starter templates. Exposure depends on the features you use.\n\n- TanStack Start 1.170.3 replaces 1.168.59 ([CVE-2026-102989](https://github.com/advisories/GHSA-qx66-fv34-fjm8)).\n- Nuxt 4.7.1 replaces 4.5.2 ([CVE-2026-114132](https://github.com/advisories/GHSA-vjh5-4x84-xrqp), [CVE-2026-114133](https://github.com/advisories/GHSA-xfq5-w38q-pc2x)).\n- Vite 8.4.6 replaces 8.3.0 in affected starters ([CVE-2026-112942](https://github.com/advisories/GHSA-587h-7wmj-h5pm), [CVE-2026-112943](https://github.com/advisories/GHSA-698v-4r3x-3vcv), [CVE-2026-112944](https://github.com/advisories/GHSA-r825-w8mm-5pxw), [CVE-2026-112946](https://github.com/advisories/GHSA-rq7h-c2jc-7f22), [CVE-2026-112947](https://github.com/advisories/GHSA-vfpm-58rq-9qcg))."
+}

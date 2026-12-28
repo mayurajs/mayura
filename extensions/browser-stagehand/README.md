@@ -15,13 +15,13 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
       "openai": "6.38.0",
       "@ai-sdk/provider-utils": { "undici": "6.29.2" }
     },
-    "mayura": { "hono": "4.13.28" }
+    "mayura@1.5.0": { "hono": "4.13.28" }
   }
 }
 ```
 
 ```bash
-npm install --save-exact mayura@1.5.0 @mayurajs/browser-stagehand @browserbasehq/stagehand@3.7.5
+npm install --save-exact mayura@1.5.1 @mayurajs/browser-stagehand@1.4.1 @browserbasehq/stagehand@3.7.5
 npm audit --omit=dev
 ```
 

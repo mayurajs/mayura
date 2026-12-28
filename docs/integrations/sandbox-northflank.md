@@ -21,12 +21,14 @@ the network `'all'`.
 
 The tested installation pins `tar` to `8.2.0` under `@northflank/js-client@0.13.0`. This is a workspace
 override. npm does not inherit it from an installed extension. Before installation, merge this setting into
-your application's root `package.json`, regenerate the lockfile and check the resolved tree with `npm ls tar`.
+your application's root `package.json`. The Hono override applies only to `mayura@1.5.0`. Remove it when
+upgrading to a release that includes patched Hono.
 
 ```json
 {
   "overrides": {
-    "@northflank/js-client@0.13.0": { "tar": "8.2.0" }
+    "@northflank/js-client@0.13.0": { "tar": "8.2.0" },
+    "mayura@1.5.0": { "hono": "4.13.28" }
   }
 }
 ```
@@ -35,8 +37,13 @@ The SDK's declared range still selects tar 7 by default. Avoid production use wi
 Mayura uses service deployment and command streams and does not use the SDK's archive utilities.
 
 ```bash
-npm install mayura @mayurajs/sandbox-northflank
+npm install --save-exact mayura@1.5.1 @mayurajs/sandbox-northflank@1.4.0
+npm ls tar hono
+npm audit --omit=dev
 ```
+
+Review and commit the new lockfile, then deploy with `npm ci`. An existing lockfile may retain tar 7
+until you update it.
 
 ## Credentials
 

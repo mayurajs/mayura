@@ -4,6 +4,15 @@ All notable changes to Mayura are recorded here. The format follows Keep a Chang
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-27
+
+- Enforce the JWT verification key policy for custom, imported and remote keys. Check key usage,
+  algorithm and parameters before signature verification. Review [key requirements](security/verification-keys.md)
+  if your application supplies its own keys.
+- Raise the Stagehand SDK minimum to 3.7.5 in `@mayurajs/browser-stagehand@1.4.1`.
+  The [security release notes](release-plans/security-1-5-1.json) list the upstream starter advisories.
+- Keep the reviewed tar and minimatch versions in standalone Nuxt starters and use the project lockfile
+  in Docker builds when present. Include the CLI starters in the blocking dependency audit.
 - Pin the Node base images in the Hono, Next.js, Nuxt, React Router, SvelteKit and TanStack Start Dockerfiles
   by multi-platform digest. Newly generated projects keep the same Node versions.
 - Restore Stagehand 3.7.5 and CodeSandbox SDK 2.4.2 to the blocking dependency audit. Follow the

@@ -14,6 +14,10 @@ npm run setup
 npm run dev
 ```
 
+Keep the root `overrides` in `package.json`. They pin the archive and file-matching dependencies of the Nuxt
+build tools. For an existing project, merge those two entries into your root overrides, run `npm install`,
+review `npm ls tar minimatch` and `npm audit`, then commit the updated lockfile. Use `npm ci` for repeat installs.
+
 Open http://localhost:3000. Open the ignored `.data/login-token` file locally and paste its value into the password
 field. Setup creates an eight-hour single-user session and refuses to replace existing `.env` or credential files.
 It never prints the token. The browser keeps the credential in memory only; re-enter it after reload.

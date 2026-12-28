@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hangingResponse } from '../../../packages/voice/test/hanging-response.js';
 import { createVoices } from 'mayura/voice';
 import { conformanceWav, voiceAdapterConformance, type VoiceScenario } from 'mayura/testing';
 import { catalog, elevenlabsVoice } from '../src/index.js';
@@ -23,7 +24,7 @@ function transport(scenario: VoiceScenario, seen: Seen = []): typeof globalThis.
       case 'http': return Response.json({ detail: { status: 'error', message: scenario.detail } }, { status: scenario.status });
       case 'invalid': return Response.json({ detail: scenario.detail });
       case 'network': throw new TypeError('fetch failed');
-      case 'hang': return new Promise<Response>((_, reject) => { request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+      case 'hang': return hangingResponse(request, init);
     }
   }) as typeof globalThis.fetch;
 }

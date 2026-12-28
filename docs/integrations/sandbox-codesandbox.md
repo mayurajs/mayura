@@ -33,13 +33,13 @@ before installation. Mayura's workspace overrides do not propagate to consumers.
       "lodash": "4.18.1",
       "cross-spawn": "7.1.2"
     },
-    "mayura": { "hono": "4.13.28" }
+    "mayura@1.5.0": { "hono": "4.13.28" }
   }
 }
 ```
 
 ```bash
-npm install --save-exact mayura@1.5.0 @mayurajs/sandbox-codesandbox @codesandbox/sdk@2.4.2
+npm install --save-exact mayura@1.5.1 @mayurajs/sandbox-codesandbox@1.4.0 @codesandbox/sdk@2.4.2
 npm audit --omit=dev
 ```
 
