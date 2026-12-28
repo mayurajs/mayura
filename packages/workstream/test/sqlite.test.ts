@@ -4,7 +4,9 @@ import { timerWorkStreamConformance } from './timer-conformance.js';
 import { webhookConformance } from './webhook-conformance.js';
 import { sqliteFixture } from './fixtures.js';
 
-workstreamConformance('SQLite', sqliteFixture);
+// Allow for disk contention on shared Windows runners while keeping all 256
+// individual commits in the retention test.
+workstreamConformance('SQLite', sqliteFixture, 60_000);
 humanWorkStreamConformance('SQLite', sqliteFixture);
 timerWorkStreamConformance('SQLite', sqliteFixture);
 webhookConformance('SQLite', sqliteFixture);
