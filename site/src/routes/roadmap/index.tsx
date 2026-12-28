@@ -4,7 +4,7 @@ import { pageMeta, site } from '../../lib/site';
 export const Route = createFileRoute('/roadmap/')({
   head: () => pageMeta({
     title: 'Roadmap · Mayura',
-    description: 'Explore the Enterprise Governance Toolkit in Mayura 1.5 and our plans for agent UI, retrieval and deployment.',
+    description: 'Review the Mayura 1.5.1 security update, the Enterprise Governance Toolkit and plans for agent UI, retrieval and deployment.',
     path: '/roadmap/',
   }),
   component: Roadmap,
@@ -86,6 +86,14 @@ const stages: Stage[] = [
     items: [
       { title: 'Inspect workflow history', text: 'See authorization, human approval and execution separately. If an outcome is unknown, keep that uncertainty visible alongside any later reconciliation.' },
       { title: 'Review evidence offline', text: 'Export scoped records for a quarter, verify their internal consistency and inspect known gaps without sharing the operational database.' },
+    ],
+  },
+  {
+    label: '1.5.1', title: 'JWT verification and starter security', status: 'shipped',
+    summary: 'Upgrade the SDK and CLI together. If you use Stagehand, update its adapter separately.',
+    items: [
+      { title: 'Check verification keys', text: 'Mayura checks the actual WebCrypto key against the JWT algorithm, including keys supplied by custom sources and PEM adapters.' },
+      { title: 'Update generated projects', text: 'New starters use updated dependencies and pin their Node Docker images by digest. Apply the changes to existing projects and refresh their lockfiles.' },
     ],
   },
   {
@@ -204,6 +212,12 @@ function RoadmapStage({ stage }: { stage: Stage }) {
         <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <Link to="/docs/$/" params={{ _splat: 'project/whats-new' }} hash="mayura-15" className="font-medium text-primary hover:underline">What’s new in 1.5</Link>
           <Link to="/docs/$/" params={{ _splat: 'guides/enterprise-governance' }} hash="run-the-refund-example" className="font-medium text-primary hover:underline">Run the refund example</Link>
+        </p>
+      )}
+      {stage.label === '1.5.1' && (
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <Link to="/docs/$/" params={{ _splat: 'project/whats-new' }} hash="mayura-151" className="font-medium text-primary hover:underline">Upgrade to 1.5.1</Link>
+          <Link to="/docs/$/" params={{ _splat: 'guides/release-readiness' }} hash="v151-security-update" className="font-medium text-primary hover:underline">Publication evidence</Link>
         </p>
       )}
     </li>

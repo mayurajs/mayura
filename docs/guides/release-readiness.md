@@ -5,14 +5,28 @@ description: "Mayura security updates, publication evidence, GitHub qualificatio
 
 ## V1.5.1 security update
 
-The release plan selects `mayura@1.5.1` and `@mayurajs/browser-stagehand@1.4.1`. The other extensions
-keep their existing versions. Confirm registry availability before installing either update.
+The December 28, 2026 publication put [`mayura@1.5.1`](https://www.npmjs.com/package/mayura/v/1.5.1)
+and [`@mayurajs/browser-stagehand@1.4.1`](https://www.npmjs.com/package/@mayurajs/browser-stagehand/v/1.4.1)
+on npm under `latest`. Other extensions kept their existing versions.
+
+The [main qualification](https://github.com/mayurajs/mayura/actions/runs/52342598305) and
+[release rehearsal](https://github.com/mayurajs/mayura/actions/runs/52371526933) passed at
+[`fb7c1b6`](https://github.com/mayurajs/mayura/commit/fb7c1b65718113ddab93cc4b6764b2db6cfa0fdb).
+The first [publication attempt](https://github.com/mayurajs/mayura/actions/runs/52384868623/attempts/1)
+verified both versions, provenance and distribution tags. The subsequent clean install could not yet
+resolve `mayura@1.5.1` from npm (`ETARGET`). That attempt stopped before completing registry verification,
+creating Git tags or publishing a GitHub Release.
+
+### Upgrading existing applications
+
+Start with the [1.5.1 upgrade steps](../project/whats-new.md#mayura-151).
 
 For existing apps, compare your dependencies with the current starter, regenerate your lockfile and
 run `npm audit` and `npm audit --omit=dev`. Upgrading the CLI leaves previously generated files unchanged.
 Check the application-level overrides for [Stagehand](../integrations/browser-stagehand.md#install),
 [CodeSandbox](../integrations/sandbox-codesandbox.md#install) and
 [Northflank](../integrations/sandbox-northflank.md#install). Mayura 1.5.1 pins Hono 4.13.28 directly.
+Remove the `mayura@1.5.0` Hono override once you upgrade. Keep the provider-specific overrides.
 
 ## V1.5.0 publication
 

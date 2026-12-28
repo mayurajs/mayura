@@ -266,7 +266,7 @@ Rules that matter when writing Mayura code:
 
 ## Project
 
-- [What's new in Mayura 1.5](docs/project/whats-new.md): Trace a refund from authorization to execution, recover its history after restart and verify an evidence package offline.
+- [What's new in Mayura 1.5.1](docs/project/whats-new.md): Upgrade the SDK and CLI, check your JWT verification keys and update existing starter apps and Stagehand installations.
 - [Mayura changelog](docs/project/changelog.md): Release history for Mayura, including the latest changes, upgrade notes and links to published artifacts.
 - [Versioning](docs/project/versioning.md): What Mayura keeps stable, how versions follow SemVer, how APIs are deprecated, and how release candidates and npm tags work.
 - [Support](docs/project/support.md): Supported Node.js versions, platforms and package managers, how to get help with Mayura, and how to report a bug.
