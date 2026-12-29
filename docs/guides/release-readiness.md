@@ -7,15 +7,23 @@ description: "Mayura security updates, publication evidence, GitHub qualificatio
 
 The December 28, 2026 publication put [`mayura@1.5.1`](https://www.npmjs.com/package/mayura/v/1.5.1)
 and [`@mayurajs/browser-stagehand@1.4.1`](https://www.npmjs.com/package/@mayurajs/browser-stagehand/v/1.4.1)
-on npm under `latest`. Other extensions kept their existing versions.
+on npm under `latest`. Mayura's `next` tag stayed at `1.2.2` and Stagehand has no `next` tag.
+Other extensions kept their existing versions.
 
 The [main qualification](https://github.com/mayurajs/mayura/actions/runs/52342598305) and
 [release rehearsal](https://github.com/mayurajs/mayura/actions/runs/52371526933) passed at
 [`fb7c1b6`](https://github.com/mayurajs/mayura/commit/fb7c1b65718113ddab93cc4b6764b2db6cfa0fdb).
-The first [publication attempt](https://github.com/mayurajs/mayura/actions/runs/52384868623/attempts/1)
-verified both versions, provenance and distribution tags. The subsequent clean install could not yet
-resolve `mayura@1.5.1` from npm (`ETARGET`). That attempt stopped before completing registry verification,
-creating Git tags or publishing a GitHub Release.
+Both Git tags, `v1.5.1` and `release/browser-stagehand/v1.4.1`, point to that commit.
+The [GitHub Release](https://github.com/mayurajs/mayura/releases/tag/v1.5.1) includes the two archives,
+release plan, manifest, software bill of materials and verification reports.
+
+The [first attempt](https://github.com/mayurajs/mayura/actions/runs/52384868623/attempts/1) published both
+packages and verified provenance and distribution tags. It stopped before tagging when a clean install
+could not resolve `mayura@1.5.1` from npm (`ETARGET`). The [second attempt](https://github.com/mayurajs/mayura/actions/runs/52384868623/attempts/2)
+reused the [original receipt](https://github.com/mayurajs/mayura/releases/download/v1.5.1/receipt.json)
+and archives without uploading either package again. The [registry report](https://github.com/mayurajs/mayura/releases/download/v1.5.1/registry-verification.json)
+confirms archive integrity, signatures and attestations, a clean install covering all 107 packages,
+mixed imports and RAG acceptance.
 
 ### Upgrading existing applications
 
