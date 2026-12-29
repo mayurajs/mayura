@@ -2,6 +2,7 @@
 title: "Run your first agent approval in Next.js"
 description: "Run Mayura’s local Next.js starter, review the exact note an agent wants to save, and recover a pending approval after reload. No model API key required."
 date: 2026-11-26
+updated: 2026-12-28
 tags: Next.js, TypeScript, approvals, starters
 ---
 
@@ -12,7 +13,7 @@ Send a note, inspect the exact text the agent proposes to save, and choose wheth
 Use Node 24.14.1 or a later 24.x release. From a directory where you can create a fresh project, run:
 
 ```sh
-npx mayura@1.5.0 init --starter nextjs --directory ./my-notebook --apply
+npx mayura@1.5.1 init --starter nextjs --directory ./my-notebook --apply
 cd my-notebook
 npm install
 npm run setup

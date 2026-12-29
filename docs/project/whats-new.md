@@ -1,7 +1,30 @@
 ---
-title: "What's new in Mayura 1.5"
-description: "Trace a refund from authorization to execution, recover its history after restart and verify an evidence package offline."
+title: "What's new in Mayura 1.5.1"
+description: "Upgrade the SDK and CLI, check your JWT verification keys and update existing starter apps and Stagehand installations."
 ---
+
+## Mayura 1.5.1
+
+This security update tightens JWT verification and updates dependencies in the Node server and CLI starters.
+The SDK and CLI ship together. In your project, run
+
+```sh
+npm install mayura@1.5.1
+```
+
+What else you need to change depends on how you use Mayura.
+
+- **Verify JWTs.** Mayura checks the actual WebCrypto key before verifying a signature, including keys
+  from a custom `JwtKeySource` or PEM adapter. Check the [key requirements](../guides/authentication.md#tokens-from-an-identity-provider)
+  and test sign-in with your issuer before deploying.
+- **Run a generated app.** The CLI leaves existing files untouched. Compare your app with a fresh copy
+  of the same [starter](../guides/choosing-a-starter.md), update the affected dependencies and Dockerfile, then
+  regenerate the lockfile and run your tests. Keep your application changes.
+- **Use Stagehand.** Follow the [Stagehand installation steps](../integrations/browser-stagehand.md#install)
+  to upgrade the adapter to `1.4.1` and its SDK to `3.7.5` or a compatible later 3.x release.
+  Other Mayura extensions keep their own versions.
+
+[Read the changelog](changelog.md#151) · [Check publication evidence](../guides/release-readiness.md#v151-security-update)
 
 ## Mayura 1.5
 
@@ -21,7 +44,7 @@ approved and what the payment step actually recorded.
 [Run the local refund example](../guides/enterprise-governance.md#run-the-refund-example) with SQLite and
 a simulated payment gateway. It needs no model credentials and moves no money.
 
-**Upgrade** with `npm install mayura@1.5.0`. Governance is opt-in. If you use `@mayurajs/storage-mongodb`
+Governance is opt-in. If you use `@mayurajs/storage-mongodb`
 or `@mayurajs/storage-mysql`, version 1.4.1 of each includes updated drivers. Other extensions keep their
 own versions. See the [changelog](changelog.md#150) and [publication evidence](../guides/release-readiness.md#v150-publication).
 
