@@ -7,6 +7,19 @@ Mayura and its optional [integration packages](../reference/integrations.md) hav
 See the [versioning policy](versioning.md) for compatibility and the [GitHub changelog](https://github.com/mayurajs/mayura/blob/main/CHANGELOG.md)
 for the complete change history.
 
+## 1.5.1
+
+- **Authentication.** JWT verification checks the key type, permitted usage, algorithm and parameters
+  for imported, remote and custom keys. See the [verification policy](../guides/authentication.md#tokens-from-an-identity-provider).
+- **Server.** The Node server, container and Hono starter use Hono 4.13.28.
+- **Starters.** The six framework starters pin Node Docker images by digest. The CLI updates dependencies
+  including TanStack Start, Nuxt and Vite. Standalone Nuxt projects retain the reviewed `tar` and
+  `minimatch` versions. Existing projects need their own dependency and lockfile updates.
+- **Browser automation.** [`@mayurajs/browser-stagehand@1.4.1`](../integrations/browser-stagehand.md#install)
+  requires `@browserbasehq/stagehand` 3.7.5 or a compatible later 3.x version.
+
+[Upgrade to 1.5.1](whats-new.md#mayura-151) · [Publication evidence](../guides/release-readiness.md#v151-security-update)
+
 ## 1.5.0
 
 - Inspect scoped authorization decisions, approvals and outcomes after a restart with the optional

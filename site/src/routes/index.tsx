@@ -114,7 +114,7 @@ function Hero() {
               </Link>
             </div>
             <Link {...docs('project/whats-new')} className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
-              What’s new in v{site.version} <Icon name="arrow" className="size-3.5 shrink-0" />
+              What’s new in v{site.version} · Security update <Icon name="arrow" className="size-3.5 shrink-0" />
             </Link>
           </div>
           <figure id="approval-demo" tabIndex={-1} className="ui-library home-workspace-demo min-w-0 scroll-mt-20 rounded-[1.35rem] bg-soft p-2 sm:p-3">

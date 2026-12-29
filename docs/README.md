@@ -265,7 +265,7 @@ Mayura is a TypeScript framework for building AI agents, typed tools and durable
 
 ## Project
 
-- [What's new in Mayura 1.5](project/whats-new.md): Enterprise Governance Toolkit, durable workflow history and offline evidence verification.
+- [What's new in Mayura 1.5.1](project/whats-new.md): JWT verification, starter updates and the Stagehand upgrade.
 - [Changelog](project/changelog.md): release highlights, upgrade notes and published artifacts.
 - [Versioning and stability](project/versioning.md): what each release promises.
 - [Supported platforms](project/support.md): Node.js versions, operating systems and getting help.
